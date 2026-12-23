@@ -17,18 +17,19 @@ mcp --api-key <KEY>   MCP APIKEY（优先级高于环境变量）\n  \
 GIT_REPO_SYNC_API_KEY=<KEY>   MCP APIKEY 鉴权\n  \
 GIT_REPO_SYNC_LANG=<zh|en>    MCP 消息语言（默认 zh）\n\n\
 仓库来源:\n  \
-软件不代管仓库克隆与远端。请自行把仓库克隆到本地基地址下的目录（默认 ~/repo，\
-可在设置页修改），并用 git remote 配置远端：origin 为源地址，其余远端为备份目标\
-（upstream 为保留名，不参与同步）。软件实时扫描基地址得到仓库列表，目录消失即不再同步。\n\n\
-MCP 工具（8 个）:\n  \
-list_repos      列出基地址内的仓库及最近同步状态\n  \
+软件不代管仓库克隆与远端。请自行把仓库克隆到本地仓库目录（默认 ~/repo，\
+可在设置页修改）的子目录中，并用 git remote 配置远端：origin 为源地址，其余远端为备份目标\
+（upstream 为保留远端名，不参与同步）。软件实时扫描本地仓库目录得到仓库列表，目录消失即不再同步。\n\n\
+MCP 工具（9 个）:\n  \
+list_repos      列出本地仓库目录下的所有仓库及最近同步状态\n  \
 sync_repo       立即同步指定仓库（参数 name）\n  \
-sync_repos      批量同步（参数 names 列表，或 days 范围）\n  \
-stop_syncs      停止同步（参数 names 可选，缺省全部活动任务）\n  \
+sync_repos      批量同步（参数 names 仓库名列表，或 days 范围天数）\n  \
+stop_syncs      停止同步（参数 names 可选，缺省为全部活动任务）\n  \
 get_sync_status 查询所有仓库最近同步状态\n  \
 list_logs       按时间倒序列出操作日志（参数 limit 可选）\n  \
-get_base_dir    查询本地仓库基地址\n  \
-set_base_dir    修改本地仓库基地址\n\n\
+list_sync_runs  查询同步历史记录（参数 name、limit 均可选）\n  \
+get_base_dir    查询本地仓库目录\n  \
+set_base_dir    修改本地仓库目录\n\n\
 示例:\n  \
 git-repo-sync mcp --api-key grs_xxx\n  \
 git-repo-sync --version",
@@ -54,7 +55,7 @@ mod tests {
         // 仓库来源：软件不代管克隆与远端
         assert!(t.contains("不代管仓库克隆与远端"));
         assert!(t.contains("实时扫描"));
-        // MCP 工具清单：8 个，与 tools/list 一致
+        // MCP 工具清单：9 个，与 tools/list 一致
         for tool in [
             "list_repos",
             "sync_repo",
@@ -62,14 +63,21 @@ mod tests {
             "stop_syncs",
             "get_sync_status",
             "list_logs",
+            "list_sync_runs",
             "get_base_dir",
             "set_base_dir",
         ] {
             assert!(t.contains(tool), "帮助文本应列出工具 {tool}");
         }
-        assert!(t.contains("MCP 工具（8 个）"));
+        assert!(t.contains("MCP 工具（9 个）"));
         // 已移除的工具不应再出现在帮助里
-        for gone in ["add_repo", "update_repo", "remove_repo", "update_repos", "discover_repos"] {
+        for gone in [
+            "add_repo",
+            "update_repo",
+            "remove_repo",
+            "update_repos",
+            "discover_repos",
+        ] {
             assert!(!t.contains(gone), "已移除的 {gone} 不应出现在帮助文本");
         }
     }

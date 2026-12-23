@@ -320,7 +320,7 @@ export function SyncPage({ token }: { token: string }) {
     const statusText = (s: SyncStatus) => statusBadge[s]?.label ?? statusBadge.idle.label;
     const clamp = (s: string, n = 200) => (s.length > n ? `${s.slice(0, n)}…` : s);
     const lines = [
-      `${t("colStatus")}：${isUnconfigured(r) ? t("notConfigured") : statusText(r.lastStatus)} · ${t("colLastSynced")}：${relativeTime(r.lastSynced)}`,
+      `${t("colStatus")}：${isUnconfigured(r) ? t("statusUnconfigured") : statusText(r.lastStatus)} · ${t("colLastSynced")}：${relativeTime(r.lastSynced)}`,
       ...r.targets.map((tg) => {
         const base = `${tg.remote}：${statusText(tg.lastStatus)}`;
         return tg.lastMessage ? `${base} · ${clamp(tg.lastMessage)}` : base;
@@ -490,7 +490,11 @@ export function SyncPage({ token }: { token: string }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
 
       {detail && (
-        <RepoDetailDialog repo={detail} onClose={() => setDetail(null)} />
+        <RepoDetailDialog
+          repo={repos.find((r) => r.name === detail.name) ?? detail}
+          token={token}
+          onClose={() => setDetail(null)}
+        />
       )}
     </div>
   );

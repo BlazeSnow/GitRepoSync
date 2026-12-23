@@ -12,14 +12,7 @@ import {
 } from "@/components/ui/table";
 import { IconRefresh } from "@/components/icons";
 import { useTranslation } from "react-i18next";
-
-function formatDateTime(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(
-    d.getMinutes(),
-  )}:${p(d.getSeconds())}`;
-}
+import { formatDateTime } from "@/lib/utils";
 
 export function LogsPage({ token }: { token: string }) {
   const { t } = useTranslation();

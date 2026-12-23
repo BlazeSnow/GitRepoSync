@@ -61,11 +61,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("渲染设置各分区：外观、语言、基地址、账户、软件信息", async () => {
+it("渲染设置各分区：外观、语言、本地仓库目录、账户、软件信息", async () => {
   render(<SettingsPage token="tok" username="admin" />);
   expect(await screen.findByText("外观")).toBeInTheDocument();
   expect(screen.getByText("语言 / Language")).toBeInTheDocument();
-  expect(screen.getByText("仓库基地址")).toBeInTheDocument();
+  expect(screen.getByText("本地仓库目录")).toBeInTheDocument();
   expect(screen.getByText("账户")).toBeInTheDocument();
   expect(screen.getByText("软件信息")).toBeInTheDocument();
 });
@@ -78,12 +78,12 @@ it("修改密码表单具备密码管理器语义：form 提交与 autocomplete 
   expect(userInput).toHaveAttribute("autocomplete", "username");
   expect(userInput).toHaveValue("admin");
   expect(userInput).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("旧密码")).toHaveAttribute("autocomplete", "current-password");
+  expect(screen.getByLabelText("当前密码")).toHaveAttribute("autocomplete", "current-password");
   expect(screen.getByLabelText("新密码")).toHaveAttribute("autocomplete", "new-password");
   expect(screen.getByLabelText("确认新密码")).toHaveAttribute("autocomplete", "new-password");
 
   // form 提交：回车或点击提交按钮触发 changePassword
-  fireEvent.change(screen.getByLabelText("旧密码"), { target: { value: "admin123" } });
+  fireEvent.change(screen.getByLabelText("当前密码"), { target: { value: "admin123" } });
   fireEvent.change(screen.getByLabelText("新密码"), { target: { value: "newpass1" } });
   fireEvent.change(screen.getByLabelText("确认新密码"), { target: { value: "newpass1" } });
   const form = userInput.closest("form");

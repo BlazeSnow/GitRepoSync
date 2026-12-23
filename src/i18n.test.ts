@@ -13,8 +13,8 @@ beforeAll(async () => {
 });
 
 describe("relativeTime", () => {
-  it("null 显示「从未」", () => {
-    expect(relativeTime(null)).toBe("从未");
+  it("null 显示「从未同步」", () => {
+    expect(relativeTime(null)).toBe("从未同步");
   });
 
   it("一分钟内与未来时间显示「刚刚」", () => {

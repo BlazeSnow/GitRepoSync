@@ -77,6 +77,7 @@ fn main() {
             repos::open_repo_dir,
             sync::start_sync,
             sync::stop_sync,
+            sync::list_sync_runs,
             settings::get_app_info,
             settings::get_base_dir,
             settings::set_base_dir,
@@ -99,9 +100,7 @@ fn ensure_console_for_cli() {}
 #[cfg(windows)]
 fn ensure_console_for_cli() {
     use windows_sys::Win32::Foundation::{GENERIC_WRITE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_SHARE_WRITE, OPEN_EXISTING,
-    };
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_WRITE, OPEN_EXISTING};
     use windows_sys::Win32::System::Console::{
         AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE,
         STD_OUTPUT_HANDLE,

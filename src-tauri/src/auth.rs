@@ -144,8 +144,7 @@ mod tests {
     fn require_session_expires_and_cleans_up() {
         use crate::state::AppState;
 
-        let root =
-            std::env::temp_dir().join(format!("grs-auth-{}", uuid::Uuid::new_v4().simple()));
+        let root = std::env::temp_dir().join(format!("grs-auth-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::open(root.join("app.db")).unwrap();
         let now = Utc::now().timestamp();
@@ -162,7 +161,10 @@ mod tests {
             )
             .unwrap();
         }
-        assert!(require_session(&state, "expired").is_err(), "过期会话被拒绝");
+        assert!(
+            require_session(&state, "expired").is_err(),
+            "过期会话被拒绝"
+        );
         let remaining: i64 = {
             let conn = lock(&state.conn);
             conn.query_row(
@@ -200,19 +202,36 @@ mod tests {
         // 正确密码：登录成功，会话可恢复
         let res = login(st.clone(), "admin".into(), "admin123".into(), Some(true)).unwrap();
         assert_eq!(res.username, "admin");
-        assert_eq!(restore_session(st.clone(), res.token.clone()).unwrap(), "admin");
+        assert_eq!(
+            restore_session(st.clone(), res.token.clone()).unwrap(),
+            "admin"
+        );
 
         // 改密：旧密码错误拒绝；成功后旧密码失效、新密码可登录
-        assert!(change_password(st.clone(), res.token.clone(), "nope".into(), "newpass1".into()).is_err());
-        change_password(st.clone(), res.token.clone(), "admin123".into(), "newpass1".into()).unwrap();
-        assert!(login(st.clone(), "admin".into(), "admin123".into(), None).is_err(), "旧密码应失效");
+        assert!(change_password(
+            st.clone(),
+            res.token.clone(),
+            "nope".into(),
+            "newpass1".into()
+        )
+        .is_err());
+        change_password(
+            st.clone(),
+            res.token.clone(),
+            "admin123".into(),
+            "newpass1".into(),
+        )
+        .unwrap();
+        assert!(
+            login(st.clone(), "admin".into(), "admin123".into(), None).is_err(),
+            "旧密码应失效"
+        );
         let relogin = login(st.clone(), "admin".into(), "newpass1".into(), None).unwrap();
 
         // 登出：令牌删除后会话失效
         logout(st.clone(), relogin.token.clone()).unwrap();
         assert!(restore_session(st.clone(), relogin.token).is_err());
 
-        drop(st);
         drop(app);
         drop(state);
         std::fs::remove_dir_all(&root).ok();

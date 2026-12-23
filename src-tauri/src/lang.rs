@@ -73,9 +73,7 @@ static GUI_LANG: RwLock<Option<Lang>> = RwLock::new(None);
 
 /// GUI 模式当前语言（前端 set_lang 设置）
 pub fn gui_lang() -> Lang {
-    let guard = GUI_LANG
-        .read()
-        .unwrap_or_else(|p| p.into_inner());
+    let guard = GUI_LANG.read().unwrap_or_else(|p| p.into_inner());
     guard.unwrap_or_else(Lang::from_env)
 }
 
@@ -97,7 +95,7 @@ pub fn set_lang(lang: String) -> Result<(), String> {
 
 /// 按语言查静态文案；缺失键回落 zh-CN
 pub fn tr(lang: Lang, key: &str) -> String {
-    crate::LOCALES.lookup(&lang.id(), key)
+    crate::LOCALES.lookup(lang.id(), key)
 }
 
 /// 按语言查带参文案（字符串参数）
@@ -107,7 +105,7 @@ pub fn tr_a(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
         .iter()
         .map(|(k, v)| (Cow::Owned(k.to_string()), FluentValue::from(v.to_string())))
         .collect();
-    crate::LOCALES.lookup_with_args(&lang.id(), key, &args)
+    crate::LOCALES.lookup_with_args(lang.id(), key, &args)
 }
 
 #[cfg(test)]
@@ -120,7 +118,11 @@ mod tests {
         assert_eq!(Lang::parse_tag(Some("zh-CN")), Some(Lang::Zh));
         assert_eq!(Lang::parse_tag(Some("zh")), Some(Lang::Zh));
         assert_eq!(Lang::parse_tag(Some("en-US")), Some(Lang::En));
-        assert_eq!(Lang::parse_tag(Some(" fr ")), Some(Lang::En), "非 zh 一律视为英文");
+        assert_eq!(
+            Lang::parse_tag(Some(" fr ")),
+            Some(Lang::En),
+            "非 zh 一律视为英文"
+        );
         assert_eq!(Lang::parse_tag(Some("")), None);
         assert_eq!(Lang::parse_tag(Some("   ")), None);
         assert_eq!(Lang::parse_tag(None), None);
@@ -130,6 +132,21 @@ mod tests {
     fn sep_follows_language() {
         assert_eq!(Lang::Zh.sep(), "；");
         assert_eq!(Lang::En.sep(), "; ");
+    }
+
+    /// 中英文 Fluent 语言包键集合一致（避免英文界面回落中文或残留死键）
+    #[test]
+    fn ftl_locale_keys_match_between_languages() {
+        fn keys(src: &str) -> std::collections::BTreeSet<&str> {
+            src.lines()
+                .map(str::trim)
+                .filter(|l| !l.starts_with('#') && !l.is_empty())
+                .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim()))
+                .collect()
+        }
+        let zh = keys(include_str!("../locales/zh-CN/main.ftl"));
+        let en = keys(include_str!("../locales/en-US/main.ftl"));
+        assert_eq!(zh, en, "zh-CN 与 en-US 的 FTL 键必须一致");
     }
 
     /// 文案查询：分语言取值、参数替换、缺失键双语行为一致

@@ -78,6 +78,17 @@ pub(super) fn tools_list(lang: Lang) -> Value {
                 }
             },
             {
+                "name": "list_sync_runs",
+                "description": tr(lang, "tool-list-sync-runs"),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string", "description": tr(lang, "tool-list-sync-runs-name") },
+                        "limit": { "type": "integer", "description": tr(lang, "tool-list-sync-runs-limit") }
+                    }
+                }
+            },
+            {
                 "name": "get_base_dir",
                 "description": tr(lang, "tool-get-base-dir"),
                 "inputSchema": { "type": "object", "properties": {} }
@@ -143,6 +154,23 @@ pub(super) fn tools_call(
                 .clamp(1, 1000);
             list_logs_value(state, limit)
         }
+        "list_sync_runs" => {
+            // 只读操作不写日志（与 list_logs 一致）
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(50)
+                .clamp(1, 500);
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            state
+                .query_sync_runs(name, limit)
+                .map_err(|e| e.to_string())
+                .and_then(|runs| serde_json::to_value(runs).map_err(|e| e.to_string()))
+        }
         "sync_repo" => {
             let repo_name = args
                 .get("name")
@@ -153,9 +181,7 @@ pub(super) fn tools_call(
             let base_dir = state
                 .get_setting("base_dir")
                 .unwrap_or_else(crate::state::default_base_dir);
-            let Some(scanned) =
-                scan::scan_one(std::path::Path::new(&base_dir), &repo_name)
-            else {
+            let Some(scanned) = scan::scan_one(std::path::Path::new(&base_dir), &repo_name) else {
                 return Err((-32602, tr(lang, "repo-not-found")));
             };
             if scanned.source.is_empty() {
@@ -164,7 +190,8 @@ pub(super) fn tools_call(
             if scanned.targets.is_empty() {
                 return Err((-32602, tr(lang, "sync-no-targets")));
             }
-            let results = sync::enqueue_syncs(state, std::slice::from_ref(&repo_name), OPERATOR, lang);
+            let results =
+                sync::enqueue_syncs(state, std::slice::from_ref(&repo_name), OPERATOR, lang);
             let started = results.first().map(|(_, s)| *s).unwrap_or(false);
             state.add_log(&tr(lang, "log-mcp-sync"), OPERATOR);
             Ok(json!({ "started": started }))
@@ -172,10 +199,8 @@ pub(super) fn tools_call(
         "sync_repos" => {
             // 选择器二选一：names 显式列表优先；否则 days 范围（0=全部，N=最近 N 天未同步，
             // 与界面范围下拉语义一致）。两者皆缺拒绝，避免误触发全量同步
-            let names_opt: Option<Vec<String>> = args
-                .get("names")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
+            let names_opt: Option<Vec<String>> =
+                args.get("names").and_then(|v| v.as_array()).map(|arr| {
                     arr.iter()
                         .filter_map(|x| x.as_str().map(str::to_string))
                         .collect()
@@ -184,7 +209,7 @@ pub(super) fn tools_call(
             let names = match (names_opt, days_opt) {
                 (Some(names), _) if !names.is_empty() => names,
                 (Some(_), None) => {
-                    return Err((-32602, tr(lang, "sync-ids-empty")));
+                    return Err((-32602, tr(lang, "sync-names-empty")));
                 }
                 (_, Some(days)) => sync::select_stale_names(state, days),
                 (None, None) => {
@@ -214,10 +239,8 @@ pub(super) fn tools_call(
             }))
         }
         "stop_syncs" => {
-            let names_opt: Option<Vec<String>> = args
-                .get("names")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
+            let names_opt: Option<Vec<String>> =
+                args.get("names").and_then(|v| v.as_array()).map(|arr| {
                     arr.iter()
                         .filter_map(|x| x.as_str().map(str::to_string))
                         .collect()
@@ -252,12 +275,7 @@ pub(super) fn tools_call(
             );
             Ok(json!({ "base_dir": base_dir }))
         }
-        _ => {
-            return Err((
-                -32602,
-                tr_a(lang, "mcp-unknown-tool", &[("tool", name)]),
-            ))
-        }
+        _ => return Err((-32602, tr_a(lang, "mcp-unknown-tool", &[("tool", name)]))),
     };
 
     match result {
@@ -280,13 +298,9 @@ mod tests {
     use uuid::Uuid;
 
     fn open_state() -> (Arc<AppState>, std::path::PathBuf) {
-        let root =
-            std::env::temp_dir().join(format!("grs-mcp-test-{}", Uuid::new_v4().simple()));
+        let root = std::env::temp_dir().join(format!("grs-mcp-test-{}", Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
-        (
-            Arc::new(AppState::open(root.join("app.db")).unwrap()),
-            root,
-        )
+        (Arc::new(AppState::open(root.join("app.db")).unwrap()), root)
     }
 
     fn call(state: &Arc<AppState>, tool: &str, args: Value) -> Result<Value, (i64, String)> {
@@ -322,7 +336,11 @@ mod tests {
         let arr = logs.as_array().unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["operator"], json!("mcp"));
-        assert_eq!(arr[0]["action"], json!("添加仓库「l2」"), "倒序：最新操作在前");
+        assert_eq!(
+            arr[0]["action"],
+            json!("添加仓库「l2」"),
+            "倒序：最新操作在前"
+        );
         let all = call(&state, "list_logs", json!({})).unwrap();
         assert!(all.as_array().unwrap().len() >= 2);
         // limit 钳制到 [1, 1000]，非法值不报错
@@ -346,6 +364,43 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// list_sync_runs：按仓库过滤与倒序返回、limit 生效、只读不写操作日志
+    #[test]
+    fn list_sync_runs_tool_filters_and_limits() {
+        let (state, root) = open_state();
+        for i in 0..5 {
+            state.add_sync_run(
+                if i < 3 { "a" } else { "b" },
+                if i % 2 == 0 { "success" } else { "failed" },
+                Some(&format!("msg-{i}")),
+                "tester",
+                1000 + i,
+                1200 + i,
+            );
+        }
+        let runs = call(&state, "list_sync_runs", json!({ "name": "a" })).unwrap();
+        assert_eq!(runs.as_array().unwrap().len(), 3);
+        assert_eq!(runs[0]["message"], json!("msg-2"), "倒序返回最新一条");
+        assert_eq!(runs[0]["repoName"], json!("a"));
+
+        let all = call(&state, "list_sync_runs", json!({ "limit": 2 })).unwrap();
+        assert_eq!(all.as_array().unwrap().len(), 2, "跨仓库查询时 limit 生效");
+
+        let logs_before: i64 = {
+            let conn = lock(&state.conn);
+            conn.query_row("SELECT COUNT(*) FROM operation_logs", [], |r| r.get(0))
+                .unwrap()
+        };
+        let _ = call(&state, "list_sync_runs", json!({})).unwrap();
+        let logs_after: i64 = {
+            let conn = lock(&state.conn);
+            conn.query_row("SELECT COUNT(*) FROM operation_logs", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(logs_before, logs_after, "只读查询不应写操作日志");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// 已移除的工具（add_repo / update_repo / remove_repo / update_repos）：
     /// 不再出现在工具清单中，调用时按未知工具拒绝
     #[test]
@@ -358,7 +413,8 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names.len(), 8, "工具清单应为 8 个");
+        assert_eq!(names.len(), 9, "工具清单应为 9 个");
+        assert!(names.contains(&"list_sync_runs"));
         for tool in ["add_repo", "update_repo", "remove_repo", "update_repos"] {
             assert!(!names.contains(&tool), "{tool} 不应再出现在工具清单中");
             assert!(
@@ -383,7 +439,11 @@ mod tests {
         );
         // 无源地址：仓库目录存在但 config 里没有 origin
         std::fs::create_dir_all(base.join("nosource/.git")).unwrap();
-        std::fs::write(base.join("nosource/.git/config"), "[core]\n\tbare = false\n").unwrap();
+        std::fs::write(
+            base.join("nosource/.git/config"),
+            "[core]\n\tbare = false\n",
+        )
+        .unwrap();
         assert!(
             call(&state, "sync_repo", json!({ "name": "nosource" })).is_err(),
             "无源地址"
@@ -442,7 +502,12 @@ mod tests {
         // 用户自行克隆到中转目录并添加备份远端
         std::fs::create_dir_all(&base).unwrap();
         git(
-            &["clone", "-q", source.to_str().unwrap(), base.join("demo").to_str().unwrap()],
+            &[
+                "clone",
+                "-q",
+                source.to_str().unwrap(),
+                base.join("demo").to_str().unwrap(),
+            ],
             &root,
         );
         git(
@@ -462,9 +527,11 @@ mod tests {
                     .query_row("SELECT COUNT(*) FROM sync_jobs", [], |r| r.get(0))
                     .unwrap_or(-1);
                 let status: String = conn
-                    .query_row("SELECT last_status FROM repo_state WHERE name = 'demo'", [], |r| {
-                        r.get(0)
-                    })
+                    .query_row(
+                        "SELECT last_status FROM repo_state WHERE name = 'demo'",
+                        [],
+                        |r| r.get(0),
+                    )
                     .unwrap_or_default();
                 (jobs, status)
             };
@@ -498,7 +565,10 @@ mod tests {
             )
             .unwrap()
         };
-        assert!(rows >= 2, "触发与同步结果应以 mcp 为操作人入库: rows={rows}");
+        assert!(
+            rows >= 2,
+            "触发与同步结果应以 mcp 为操作人入库: rows={rows}"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 

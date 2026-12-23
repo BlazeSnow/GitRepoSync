@@ -72,17 +72,35 @@ pub struct OperationLog {
     pub created_at: i64,
 }
 
+/// 一次仓库同步的历史记录（sync_runs 表的一行）：每次运行一条，保留完整失败原因
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRun {
+    pub id: i64,
+    pub repo_name: String,
+    pub status: String,
+    pub message: Option<String>,
+    pub operator: String,
+    pub started_at: i64,
+    pub finished_at: i64,
+}
+
+/// 单仓库历史记录保留条数上限（超出后最旧记录被清理，避免无限膨胀）
+pub const SYNC_RUNS_KEEP_PER_REPO: i64 = 500;
+
 /// 守护角色单执行者：持有 sync-daemon.lock 的进程是唯一的同步执行者，
 /// GUI 与 MCP 通过 SQLite 任务表（sync_jobs）投递、停止标记表（sync_stop）
 /// 跨进程传递停止请求；执行者退出（进程崩溃 / 正常关闭）由 OS 释放锁，
 /// 存活进程在下次投递或后台轮询时接管（try_become_daemon，见 sync.rs）。
+type EventCallback = Box<dyn Fn(SyncEvent) + Send + Sync>;
+
 pub struct AppState {
     pub conn: Mutex<Connection>,
     /// 守护角色文件锁句柄（Some = 本进程是唯一的同步执行者）
     pub(crate) daemon: Mutex<Option<std::fs::File>>,
     pub(crate) daemon_lock_path: PathBuf,
     /// sync-status 事件回调（GUI 注入 Tauri emit；MCP 与测试为空）
-    emitter: RwLock<Option<Box<dyn Fn(SyncEvent) + Send + Sync>>>,
+    emitter: RwLock<Option<EventCallback>>,
 }
 
 /// 默认基地址：本机用户目录下的 repo 目录（完整路径）
@@ -112,8 +130,7 @@ impl AppState {
     /// 打开（或创建）sqlite 数据库并初始化表结构与默认数据
     pub fn open(db_path: PathBuf) -> Result<Self, String> {
         if let Some(parent) = db_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("创建数据目录失败: {e}"))?;
+            std::fs::create_dir_all(parent).map_err(|e| format!("创建数据目录失败: {e}"))?;
         }
         let conn = Connection::open(&db_path).map_err(|e| format!("打开数据库失败: {e}"))?;
         conn.pragma_update(None, "journal_mode", "WAL")
@@ -154,7 +171,7 @@ impl AppState {
     }
 
     /// 注入 sync-status 事件回调（GUI 启动时注入 Tauri emit）
-    pub fn set_emitter(&self, f: Box<dyn Fn(SyncEvent) + Send + Sync>) {
+    pub fn set_emitter(&self, f: EventCallback) {
         *self.emitter.write().unwrap_or_else(|p| p.into_inner()) = Some(f);
     }
 
@@ -219,7 +236,19 @@ impl AppState {
             );
             CREATE TABLE IF NOT EXISTS sync_stop (
                 repo_name TEXT PRIMARY KEY
-            );",
+            );
+            -- 同步历史：每次运行一条（仓库级结果汇总；各目标失败原因汇总在 message 中）
+            CREATE TABLE IF NOT EXISTS sync_runs (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                repo_name   TEXT NOT NULL,
+                status      TEXT NOT NULL,
+                message     TEXT,
+                operator    TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                finished_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_sync_runs_repo_id
+                ON sync_runs (repo_name, id DESC);",
         )
         .expect("初始化数据库表失败");
 
@@ -246,11 +275,7 @@ impl AppState {
                 let salt = Uuid::new_v4().simple().to_string();
                 let _ = conn.execute(
                     "INSERT INTO users (username, salt, password_hash) VALUES (?1, ?2, ?3)",
-                    rusqlite::params![
-                        "admin",
-                        salt,
-                        crate::auth::hash_password(&salt, "admin123")
-                    ],
+                    rusqlite::params!["admin", salt, crate::auth::hash_password(&salt, "admin123")],
                 );
             }
         }
@@ -264,10 +289,7 @@ impl AppState {
                 self.set_setting("base_dir", &n);
             }
         }
-        if self
-            .get_setting("mcp_api_key")
-            .is_none_or(|v| v.is_empty())
-        {
+        if self.get_setting("mcp_api_key").is_none_or(|v| v.is_empty()) {
             self.set_setting("mcp_api_key", &format!("grs_{}", Uuid::new_v4().simple()));
         }
     }
@@ -298,6 +320,70 @@ impl AppState {
             "INSERT INTO operation_logs (action, operator, created_at) VALUES (?1, ?2, ?3)",
             rusqlite::params![action, operator, now_ms()],
         );
+    }
+
+    /// 记录一次同步历史并清理该仓库超出保留上限的旧记录
+    pub fn add_sync_run(
+        &self,
+        repo_name: &str,
+        status: &str,
+        message: Option<&str>,
+        operator: &str,
+        started_at: i64,
+        finished_at: i64,
+    ) {
+        let conn = lock(&self.conn);
+        let _ = conn.execute(
+            "INSERT INTO sync_runs (repo_name, status, message, operator, started_at, finished_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                repo_name,
+                status,
+                message,
+                operator,
+                started_at,
+                finished_at
+            ],
+        );
+        let _ = conn.execute(
+            "DELETE FROM sync_runs WHERE repo_name = ?1 AND id NOT IN (
+                 SELECT id FROM sync_runs WHERE repo_name = ?1 ORDER BY id DESC LIMIT ?2
+             )",
+            rusqlite::params![repo_name, SYNC_RUNS_KEEP_PER_REPO],
+        );
+    }
+
+    /// 查询同步历史：`repo_name` 为 Some 时仅查该仓库，None 时跨仓库；按时间（id）倒序
+    pub fn query_sync_runs(
+        &self,
+        repo_name: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<SyncRun>, String> {
+        let conn = lock(&self.conn);
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, repo_name, status, message, operator, started_at, finished_at
+                 FROM sync_runs
+                 WHERE (?1 IS NULL OR repo_name = ?1)
+                 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![repo_name, limit], |row| {
+                Ok(SyncRun {
+                    id: row.get(0)?,
+                    repo_name: row.get(1)?,
+                    status: row.get(2)?,
+                    message: row.get(3)?,
+                    operator: row.get(4)?,
+                    started_at: row.get(5)?,
+                    finished_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
     }
 
     /// 等待所有在途同步结束（MCP 会话断开后：执行者进程等待 running 任务
@@ -337,7 +423,7 @@ fn migrate_legacy_tables(conn: &Connection) {
             |r| r.get::<_, i64>(0),
         )
         .unwrap_or(0)
-        > 0
+            > 0
     };
     if !table_exists("repos") {
         return; // 新库或已完成迁移
@@ -373,8 +459,14 @@ fn migrate_legacy_tables(conn: &Connection) {
         [],
     );
     // 列名同步：repo_id → repo_name
-    let _ = conn.execute("ALTER TABLE sync_jobs RENAME COLUMN repo_id TO repo_name", []);
-    let _ = conn.execute("ALTER TABLE sync_stop RENAME COLUMN repo_id TO repo_name", []);
+    let _ = conn.execute(
+        "ALTER TABLE sync_jobs RENAME COLUMN repo_id TO repo_name",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE sync_stop RENAME COLUMN repo_id TO repo_name",
+        [],
+    );
     // 丢弃旧表
     let _ = conn.execute("DROP TABLE IF EXISTS repos", []);
     let _ = conn.execute("DROP TABLE IF EXISTS sync_targets", []);
@@ -403,10 +495,11 @@ pub fn load_repo_states(conn: &Connection) -> HashMap<String, RepoState> {
     }
 }
 
-/// 读取全部目标级同步状态（（目录名, 远端名）→ 状态）
-pub fn load_target_states(
-    conn: &Connection,
-) -> HashMap<(String, String), (String, Option<String>, Option<i64>)> {
+/// （目录名, 远端名）→（状态, 消息, 上次同步时间）
+pub type TargetStateMap = HashMap<(String, String), (String, Option<String>, Option<i64>)>;
+
+/// 读取全部目标级同步状态
+pub fn load_target_states(conn: &Connection) -> TargetStateMap {
     let mut stmt = match conn.prepare(
         "SELECT repo_name, remote, last_status, last_message, last_synced FROM target_state",
     ) {
@@ -416,7 +509,11 @@ pub fn load_target_states(
     let rows = stmt.query_map([], |r| {
         Ok((
             (r.get::<_, String>(0)?, r.get::<_, String>(1)?),
-            (r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, Option<i64>>(4)?),
+            (
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+            ),
         ))
     });
     match rows {
@@ -494,7 +591,8 @@ mod tests {
                 [],
             )
             .unwrap();
-            conn.execute("INSERT INTO sync_stop (repo_id) VALUES ('a1')", []).unwrap();
+            conn.execute("INSERT INTO sync_stop (repo_id) VALUES ('a1')", [])
+                .unwrap();
         }
         let state = AppState::open(db.clone()).unwrap();
         {
@@ -523,7 +621,9 @@ mod tests {
             assert_eq!(t, ("failed".to_string(), Some(2000)));
             // 队列与停止标记的关联键已换成目录名
             let job: String = conn
-                .query_row("SELECT repo_name FROM sync_jobs WHERE id = 1", [], |r| r.get(0))
+                .query_row("SELECT repo_name FROM sync_jobs WHERE id = 1", [], |r| {
+                    r.get(0)
+                })
                 .unwrap();
             assert_eq!(job, "alpha", "队列关联键应换成目录名");
             let stop: String = conn
@@ -545,9 +645,11 @@ mod tests {
         let state2 = AppState::open(db).unwrap();
         let conn = lock(&state2.conn);
         let n: i64 = conn
-            .query_row("SELECT COUNT(*) FROM repo_state WHERE name = 'alpha'", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT COUNT(*) FROM repo_state WHERE name = 'alpha'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(n, 1);
         drop(conn);

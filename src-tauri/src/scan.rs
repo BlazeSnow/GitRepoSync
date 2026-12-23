@@ -211,7 +211,10 @@ mod tests {
         assert_eq!(repos[0].source, "https://github.com/u/alpha.git");
         assert_eq!(
             repos[0].targets,
-            vec![("backup".to_string(), "https://gitlab.com/u/alpha.git".to_string())]
+            vec![(
+                "backup".to_string(),
+                "https://gitlab.com/u/alpha.git".to_string()
+            )]
         );
         assert_eq!(repos[1].name, "gamma");
         assert!(repos[1].targets.is_empty(), "upstream 不作为备份目标");
@@ -328,7 +331,10 @@ mod tests {
         assert_eq!(
             remotes,
             vec![
-                ("origin".to_string(), "https://github.com/u/r.git".to_string()),
+                (
+                    "origin".to_string(),
+                    "https://github.com/u/r.git".to_string()
+                ),
                 ("backup".to_string(), "git@gitlab.com:u/r.git".to_string()),
             ]
         );
@@ -338,8 +344,7 @@ mod tests {
     /// 工作树（.git 为文件，指向 gitdir）同样能解析远端
     #[test]
     fn parse_remote_urls_supports_gitfile_worktree() {
-        let root =
-            std::env::temp_dir().join(format!("grs-wt-{}", uuid::Uuid::new_v4().simple()));
+        let root = std::env::temp_dir().join(format!("grs-wt-{}", uuid::Uuid::new_v4().simple()));
         let wt = root.join("wt");
         let real = root.join("real/.git");
         std::fs::create_dir_all(&real).unwrap();
@@ -353,7 +358,10 @@ mod tests {
         let remotes = parse_remote_urls(&wt).unwrap();
         assert_eq!(
             remotes,
-            vec![("origin".to_string(), "https://github.com/u/wt.git".to_string())]
+            vec![(
+                "origin".to_string(),
+                "https://github.com/u/wt.git".to_string()
+            )]
         );
         std::fs::remove_dir_all(&root).ok();
     }
@@ -372,7 +380,8 @@ mod tests {
     /// config 读不到时返回 None（调用方据此跳过，不误判为「没有远端」）
     #[test]
     fn parse_remote_urls_none_when_config_unreadable() {
-        let root = std::env::temp_dir().join(format!("grs-nocfg-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-nocfg-{}", uuid::Uuid::new_v4().simple()));
         let d = root.join("d/.git");
         std::fs::create_dir_all(&d).unwrap();
         assert!(parse_remote_urls(&root.join("d")).is_none());

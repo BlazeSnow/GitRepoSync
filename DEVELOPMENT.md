@@ -10,7 +10,7 @@ Git Repo Sync 是一款跨平台的 Git 仓库同步桌面软件，用于将仓�
 
 仓库列表即物理实况：每次扫描基地址下的一级子目录得到真实列表，源地址与备份目标由 `.git/config` 派生，数据库只保存同步状态——物理目录消失的仓库自动出列表，不会被同步重新拉回。仓库的克隆与远端由用户自行管理，软件不代管。
 
-MCP 以 stdio 方式对外暴露 8 个工具（仓库列表、同步触发与停止、状态查询、日志与基地址读写）。
+MCP 以 stdio 方式对外暴露 9 个工具（仓库列表、同步触发与停止、状态查询、日志、同步历史与基地址读写）。
 
 ## 2. 技术栈
 
@@ -50,15 +50,24 @@ pnpm tauri build        # 构建发布版安装包
 
 ```bash
 pnpm test                                # 前端单元测试（vitest）
+pnpm build                               # 前端类型检查（tsc）与构建
+cd src-tauri && cargo fmt --all -- --check  # Rust 格式检查
+cd src-tauri && cargo clippy --all-targets -- -D warnings  # Rust 静态检查（零警告）
 cd src-tauri && cargo test               # 后端单元测试
 ```
+
+**PR 质量门禁**：合入 `main` 的 PR 由 [.github/workflows/check.yml](./.github/workflows/check.yml) 执行检查（共 5 个 job），全部通过才可合入；同一 PR 推送新提交自动取消仍在运行的旧检查（`concurrency`），避免卡住的旧 run 阻塞：
+
+1. `version-consistency`：版本文件与 `package.json` 一致性校验（`ci/check-version.sh`）
+2. `frontend`：`pnpm test` 与 `pnpm build`（ubuntu）
+3. `backend`（3 个 job）：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`，矩阵覆盖 `ubuntu-22.04` / `windows-latest` / `macos-latest` 三个平台（后端编译依赖 `dist/`，CI 中先执行 `pnpm build`）。Linux 测试门禁只装 `libwebkit2gtk-4.1-dev`（`ci/linux-deps.sh` 默认精简模式，IPv4 + `--no-install-recommends` + 超时重试）；发版打包 `release.yml` 调 `ci/linux-deps.sh --bundle` 额外安装图标/AppImage 打包所需依赖。Linux 依赖步骤超时上限 8 分钟、`backend` job 上限 25 分钟
 
 环境搭建与更多命令见 [references/environment.md](./references/environment.md)。
 
 ## 5. 项目结构
 
 ```
-├── .github/workflows/   # CI：release.yml（打 tag 发布）+ check.yml（PR 版本校验）
+├── .github/workflows/   # CI：release.yml（打 tag 发布）+ check.yml（PR 质量门禁）
 ├── ci/                  # CI 辅助脚本（版本一致性校验、Linux 依赖）
 ├── AGENTS.md            # 开发/Agent 约定（禁止修改）
 ├── CHANGELOG.md         # 变更记录（每完成一项功能后更新）
@@ -92,3 +101,4 @@ cd src-tauri && cargo test               # 后端单元测试
 3. 注意终端 GBK 与 UTF-8 编码问题，详见 [references/environment.md](./references/environment.md)。
 4. 跨平台要求：所有功能需在 Windows、macOS、Linux 上可用；路径处理使用跨平台 API（如 `std::path::Path`），禁止硬编码路径分隔符。
 5. 分支约定：日常开发在 `dev` 分支进行，功能稳定后合入 `main` 分支。
+6. 界面文案术语基准（本地仓库目录、源地址、备份远端、`API Key` 等）见 [features.md](./references/features.md)「文案与术语基准」；新增 i18n/FTL 键需中英文同步并随废弃功能清理旧键。

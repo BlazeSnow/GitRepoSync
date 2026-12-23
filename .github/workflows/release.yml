@@ -57,7 +57,7 @@ jobs:
 
     - name: 安装 Linux 系统依赖
       if: matrix.platform == 'ubuntu-22.04'
-      run: bash ci/linux-deps.sh
+      run: bash ci/linux-deps.sh --bundle
 
     - name: 安装前端依赖
       run: pnpm install --frozen-lockfile

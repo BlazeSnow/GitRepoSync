@@ -56,11 +56,11 @@ cd src-tauri && cargo clippy --all-targets -- -D warnings  # Rust 静态检查�
 cd src-tauri && cargo test               # 后端单元测试
 ```
 
-**PR 质量门禁**：合入 `main` 的 PR 由 [.github/workflows/check.yml](./.github/workflows/check.yml) 执行四道检查，全部通过才可合入：
+**PR 质量门禁**：合入 `main` 的 PR 由 [.github/workflows/check.yml](./.github/workflows/check.yml) 执行检查（共 5 个 job），全部通过才可合入；同一 PR 推送新提交自动取消仍在运行的旧检查（`concurrency`），避免卡住的旧 run 阻塞：
 
 1. `version-consistency`：版本文件与 `package.json` 一致性校验（`ci/check-version.sh`）
 2. `frontend`：`pnpm test` 与 `pnpm build`（ubuntu）
-3. `backend`：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`，矩阵覆盖 `ubuntu-22.04` / `windows-latest` / `macos-latest` 三个平台（后端编译依赖 `dist/`，CI 中先执行 `pnpm build`）
+3. `backend`（3 个 job）：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`，矩阵覆盖 `ubuntu-22.04` / `windows-latest` / `macos-latest` 三个平台（后端编译依赖 `dist/`，CI 中先执行 `pnpm build`）。Linux 测试门禁只装 `libwebkit2gtk-4.1-dev`（`ci/linux-deps.sh` 默认精简模式，IPv4 + `--no-install-recommends` + 超时重试）；发版打包 `release.yml` 调 `ci/linux-deps.sh --bundle` 额外安装图标/AppImage 打包所需依赖。Linux 依赖步骤超时上限 8 分钟、`backend` job 上限 25 分钟
 
 环境搭建与更多命令见 [references/environment.md](./references/environment.md)。
 

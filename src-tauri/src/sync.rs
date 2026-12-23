@@ -7,7 +7,7 @@ use crate::auth::require_session;
 use crate::git::perform_git_sync;
 use crate::lang::{gui_lang, tr, tr_a, Lang};
 use crate::scan;
-use crate::state::{lock, now_ms, AppState};
+use crate::state::{lock, now_ms, AppState, SyncRun};
 use fs2::FileExt;
 use rusqlite::params;
 use std::collections::HashMap;
@@ -326,10 +326,11 @@ fn finish(
     repo_name: &str,
     status: &str,
     message: Option<String>,
-    update_time: bool,
+    started_at: i64,
     operator: &str,
     lang: Lang,
 ) {
+    let update_time = status == "success";
     {
         let conn = lock(&state.conn);
         // 状态行按目录名写入（首次同步时行尚不存在）
@@ -368,6 +369,28 @@ fn finish(
         },
     };
     state.add_log(&action, operator);
+    state.add_sync_run(
+        repo_name,
+        status,
+        message.as_deref(),
+        operator,
+        started_at,
+        now_ms(),
+    );
+}
+
+/// 按时间倒序列出同步历史（`name` 指定仓库名时仅查该仓库，否则查全部仓库）
+#[tauri::command]
+pub fn list_sync_runs(
+    state: State<'_, Arc<AppState>>,
+    token: String,
+    name: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<SyncRun>, String> {
+    require_session(&state, &token)?;
+    let limit = limit.unwrap_or(50).clamp(1, 500);
+    let name = name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    state.query_sync_runs(name.as_deref(), limit)
 }
 
 /// 失败原因写入日志前折叠空白并按字符数截断（git 错误输出可能很长），保持日志单行可读
@@ -398,6 +421,7 @@ fn run_sync(state: &AppState, repo_name: &str, operator: &str, lang: Lang) {
     };
     let targets = scanned.targets.clone();
 
+    let started_at = now_ms();
     set_running(state, repo_name);
     emit_status(
         state,
@@ -416,7 +440,7 @@ fn run_sync(state: &AppState, repo_name: &str, operator: &str, lang: Lang) {
             repo_name,
             "failed",
             Some(msg.clone()),
-            false,
+            started_at,
             operator,
             lang,
         );
@@ -438,7 +462,7 @@ fn run_sync(state: &AppState, repo_name: &str, operator: &str, lang: Lang) {
             repo_name,
             "failed",
             Some(msg.clone()),
-            false,
+            started_at,
             operator,
             lang,
         );
@@ -472,7 +496,7 @@ fn run_sync(state: &AppState, repo_name: &str, operator: &str, lang: Lang) {
         repo_name,
         &status,
         Some(message.clone()),
-        success,
+        started_at,
         operator,
         lang,
     );
@@ -708,7 +732,65 @@ mod tests {
                 .any(|a| a.contains("demo") && a.contains(&reason)),
             "失败日志应包含原因（{reason}）: {actions:?}"
         );
+        let runs = state.query_sync_runs(Some("demo"), 10).unwrap();
+        assert_eq!(runs.len(), 1, "失败同步也应写入一条历史记录");
+        assert_eq!(runs[0].status, "failed");
+        assert_eq!(runs[0].message.as_deref(), Some(reason.as_str()));
+        assert_eq!(runs[0].operator, "test");
+        assert!(runs[0].finished_at >= runs[0].started_at);
 
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 同步历史：完整长原因不截断入库、按仓库过滤、单仓库超 500 条自动清理最旧记录
+    #[test]
+    fn sync_runs_keep_full_message_and_prune_per_repo() {
+        let root = std::env::temp_dir().join(format!("grs-runs-{}", uuid::Uuid::new_v4().simple()));
+        let state = AppState::open(root.join("app.db")).unwrap();
+        let long_msg = "仓".repeat(2000);
+        state.add_sync_run("keep-full", "failed", Some(&long_msg), "admin", 10, 20);
+        let runs = state.query_sync_runs(Some("keep-full"), 10).unwrap();
+        assert_eq!(runs[0].message.as_deref(), Some(long_msg.as_str()));
+
+        state.add_sync_run("other", "success", None, "mcp", 30, 40);
+        assert_eq!(state.query_sync_runs(None, 50).unwrap().len(), 2);
+
+        for i in 0..crate::state::SYNC_RUNS_KEEP_PER_REPO + 5 {
+            state.add_sync_run("keep-full", "success", None, "admin", 100 + i, 110 + i);
+        }
+        let pruned = state.query_sync_runs(Some("keep-full"), 1000).unwrap();
+        assert_eq!(pruned.len(), crate::state::SYNC_RUNS_KEEP_PER_REPO as usize);
+        assert_eq!(state.query_sync_runs(None, 1000).unwrap().len(), 501);
+
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 命令层：list_sync_runs 校验会话、按仓库过滤与 limit 钳制
+    #[test]
+    fn list_sync_runs_command_requires_session_and_filters() {
+        use crate::state::testutil::{insert_session, open_mock_app};
+        use tauri::Manager;
+
+        let (app, state, root) = open_mock_app("listruns");
+        let st = app.state::<Arc<AppState>>();
+        insert_session(state.as_ref(), "tok");
+        state.add_sync_run("a", "success", Some("ok"), "admin", 10, 50);
+        state.add_sync_run("b", "failed", Some("boom"), "mcp", 60, 120);
+        state.add_sync_run("a", "failed", Some("err"), "mcp", 130, 190);
+
+        assert!(list_sync_runs(st.clone(), "bad".into(), None, None).is_err());
+        let only_a = list_sync_runs(st.clone(), "tok".into(), Some(" a ".into()), None).unwrap();
+        assert_eq!(only_a.len(), 2);
+        assert_eq!(only_a[0].message.as_deref(), Some("err"));
+        assert_eq!(only_a[0].repo_name, "a");
+
+        let all_limited = list_sync_runs(st.clone(), "tok".into(), None, Some(1)).unwrap();
+        assert_eq!(all_limited.len(), 1);
+        assert_eq!(all_limited[0].repo_name, "a");
+
+        drop(app);
         drop(state);
         std::fs::remove_dir_all(&root).ok();
     }

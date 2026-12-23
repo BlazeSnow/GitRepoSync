@@ -257,7 +257,7 @@ mod tests {
             "MCP help 与 CLI --help 内容一致"
         );
         assert!(
-            text.contains("MCP 工具（8 个）"),
+            text.contains("MCP 工具（9 个）"),
             "帮助文本应反映当前工具清单"
         );
         std::fs::remove_dir_all(&root).ok();

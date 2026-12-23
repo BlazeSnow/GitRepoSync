@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppInfo, LoginResult, McpConfig, OperationLog, Repo } from "./types";
+import type { AppInfo, LoginResult, McpConfig, OperationLog, Repo, SyncRun } from "./types";
 
 
 export const api = {
@@ -44,5 +44,8 @@ export const api = {
   },
   listLogs(token: string, limit?: number) {
     return invoke<OperationLog[]>("list_operation_logs", { token, limit: limit ?? null });
+  },
+  listSyncRuns(token: string, name?: string, limit?: number) {
+    return invoke<SyncRun[]>("list_sync_runs", { token, name: name ?? null, limit: limit ?? null });
   },
 };

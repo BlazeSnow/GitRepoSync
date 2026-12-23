@@ -24,7 +24,7 @@ beforeEach(async () => {
   await i18next.changeLanguage("zh");
 });
 
-it("渲染 API Key、客户端配置示例与全部 8 个工具", async () => {
+it("渲染 API Key、客户端配置示例与全部 9 个工具", async () => {
   render(<McpPage token="tok" />);
 
   expect(await screen.findByText("grs_test_key")).toBeInTheDocument();
@@ -38,6 +38,7 @@ it("渲染 API Key、客户端配置示例与全部 8 个工具", async () => {
     "stop_syncs",
     "get_sync_status",
     "list_logs",
+    "list_sync_runs",
     "get_base_dir",
     "set_base_dir",
   ]) {

@@ -10,6 +10,7 @@ vi.mock("@/lib/api", () => ({
     startSync: vi.fn(),
     stopSync: vi.fn(),
     openRepoDir: vi.fn(),
+    listSyncRuns: vi.fn(),
   },
 }));
 
@@ -60,6 +61,7 @@ const backupTarget: Repo["targets"][number] = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  vi.mocked(api.listSyncRuns).mockResolvedValue([]);
   // 范围选择持久化到 localStorage：每个用例从干净状态开始
   localStorage.clear();
   // 语言固定中文，断言界面文案

@@ -490,7 +490,11 @@ export function SyncPage({ token }: { token: string }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
 
       {detail && (
-        <RepoDetailDialog repo={detail} onClose={() => setDetail(null)} />
+        <RepoDetailDialog
+          repo={repos.find((r) => r.name === detail.name) ?? detail}
+          token={token}
+          onClose={() => setDetail(null)}
+        />
       )}
     </div>
   );

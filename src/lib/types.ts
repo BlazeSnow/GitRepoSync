@@ -50,3 +50,13 @@ export interface OperationLog {
   createdAt: number;
 }
 
+export interface SyncRun {
+  id: number;
+  repoName: string;
+  status: SyncStatus;
+  message: string | null;
+  operator: string;
+  startedAt: number;
+  finishedAt: number;
+}
+

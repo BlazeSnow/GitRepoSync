@@ -77,6 +77,7 @@ fn main() {
             repos::open_repo_dir,
             sync::start_sync,
             sync::stop_sync,
+            sync::list_sync_runs,
             settings::get_app_info,
             settings::get_base_dir,
             settings::set_base_dir,

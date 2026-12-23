@@ -78,6 +78,17 @@ pub(super) fn tools_list(lang: Lang) -> Value {
                 }
             },
             {
+                "name": "list_sync_runs",
+                "description": tr(lang, "tool-list-sync-runs"),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string", "description": tr(lang, "tool-list-sync-runs-name") },
+                        "limit": { "type": "integer", "description": tr(lang, "tool-list-sync-runs-limit") }
+                    }
+                }
+            },
+            {
                 "name": "get_base_dir",
                 "description": tr(lang, "tool-get-base-dir"),
                 "inputSchema": { "type": "object", "properties": {} }
@@ -142,6 +153,23 @@ pub(super) fn tools_call(
                 .unwrap_or(200)
                 .clamp(1, 1000);
             list_logs_value(state, limit)
+        }
+        "list_sync_runs" => {
+            // 只读操作不写日志（与 list_logs 一致）
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(50)
+                .clamp(1, 500);
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            state
+                .query_sync_runs(name, limit)
+                .map_err(|e| e.to_string())
+                .and_then(|runs| serde_json::to_value(runs).map_err(|e| e.to_string()))
         }
         "sync_repo" => {
             let repo_name = args
@@ -336,6 +364,43 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// list_sync_runs：按仓库过滤与倒序返回、limit 生效、只读不写操作日志
+    #[test]
+    fn list_sync_runs_tool_filters_and_limits() {
+        let (state, root) = open_state();
+        for i in 0..5 {
+            state.add_sync_run(
+                if i < 3 { "a" } else { "b" },
+                if i % 2 == 0 { "success" } else { "failed" },
+                Some(&format!("msg-{i}")),
+                "tester",
+                1000 + i,
+                1200 + i,
+            );
+        }
+        let runs = call(&state, "list_sync_runs", json!({ "name": "a" })).unwrap();
+        assert_eq!(runs.as_array().unwrap().len(), 3);
+        assert_eq!(runs[0]["message"], json!("msg-2"), "倒序返回最新一条");
+        assert_eq!(runs[0]["repoName"], json!("a"));
+
+        let all = call(&state, "list_sync_runs", json!({ "limit": 2 })).unwrap();
+        assert_eq!(all.as_array().unwrap().len(), 2, "跨仓库查询时 limit 生效");
+
+        let logs_before: i64 = {
+            let conn = lock(&state.conn);
+            conn.query_row("SELECT COUNT(*) FROM operation_logs", [], |r| r.get(0))
+                .unwrap()
+        };
+        let _ = call(&state, "list_sync_runs", json!({})).unwrap();
+        let logs_after: i64 = {
+            let conn = lock(&state.conn);
+            conn.query_row("SELECT COUNT(*) FROM operation_logs", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(logs_before, logs_after, "只读查询不应写操作日志");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// 已移除的工具（add_repo / update_repo / remove_repo / update_repos）：
     /// 不再出现在工具清单中，调用时按未知工具拒绝
     #[test]
@@ -348,7 +413,8 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names.len(), 8, "工具清单应为 8 个");
+        assert_eq!(names.len(), 9, "工具清单应为 9 个");
+        assert!(names.contains(&"list_sync_runs"));
         for tool in ["add_repo", "update_repo", "remove_repo", "update_repos"] {
             assert!(!names.contains(&tool), "{tool} 不应再出现在工具清单中");
             assert!(

@@ -72,6 +72,22 @@ pub struct OperationLog {
     pub created_at: i64,
 }
 
+/// 一次仓库同步的历史记录（sync_runs 表的一行）：每次运行一条，保留完整失败原因
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncRun {
+    pub id: i64,
+    pub repo_name: String,
+    pub status: String,
+    pub message: Option<String>,
+    pub operator: String,
+    pub started_at: i64,
+    pub finished_at: i64,
+}
+
+/// 单仓库历史记录保留条数上限（超出后最旧记录被清理，避免无限膨胀）
+pub const SYNC_RUNS_KEEP_PER_REPO: i64 = 500;
+
 /// 守护角色单执行者：持有 sync-daemon.lock 的进程是唯一的同步执行者，
 /// GUI 与 MCP 通过 SQLite 任务表（sync_jobs）投递、停止标记表（sync_stop）
 /// 跨进程传递停止请求；执行者退出（进程崩溃 / 正常关闭）由 OS 释放锁，
@@ -220,7 +236,19 @@ impl AppState {
             );
             CREATE TABLE IF NOT EXISTS sync_stop (
                 repo_name TEXT PRIMARY KEY
-            );",
+            );
+            -- 同步历史：每次运行一条（仓库级结果汇总；各目标失败原因汇总在 message 中）
+            CREATE TABLE IF NOT EXISTS sync_runs (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                repo_name   TEXT NOT NULL,
+                status      TEXT NOT NULL,
+                message     TEXT,
+                operator    TEXT NOT NULL,
+                started_at  INTEGER NOT NULL,
+                finished_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_sync_runs_repo_id
+                ON sync_runs (repo_name, id DESC);",
         )
         .expect("初始化数据库表失败");
 
@@ -292,6 +320,70 @@ impl AppState {
             "INSERT INTO operation_logs (action, operator, created_at) VALUES (?1, ?2, ?3)",
             rusqlite::params![action, operator, now_ms()],
         );
+    }
+
+    /// 记录一次同步历史并清理该仓库超出保留上限的旧记录
+    pub fn add_sync_run(
+        &self,
+        repo_name: &str,
+        status: &str,
+        message: Option<&str>,
+        operator: &str,
+        started_at: i64,
+        finished_at: i64,
+    ) {
+        let conn = lock(&self.conn);
+        let _ = conn.execute(
+            "INSERT INTO sync_runs (repo_name, status, message, operator, started_at, finished_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                repo_name,
+                status,
+                message,
+                operator,
+                started_at,
+                finished_at
+            ],
+        );
+        let _ = conn.execute(
+            "DELETE FROM sync_runs WHERE repo_name = ?1 AND id NOT IN (
+                 SELECT id FROM sync_runs WHERE repo_name = ?1 ORDER BY id DESC LIMIT ?2
+             )",
+            rusqlite::params![repo_name, SYNC_RUNS_KEEP_PER_REPO],
+        );
+    }
+
+    /// 查询同步历史：`repo_name` 为 Some 时仅查该仓库，None 时跨仓库；按时间（id）倒序
+    pub fn query_sync_runs(
+        &self,
+        repo_name: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<SyncRun>, String> {
+        let conn = lock(&self.conn);
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, repo_name, status, message, operator, started_at, finished_at
+                 FROM sync_runs
+                 WHERE (?1 IS NULL OR repo_name = ?1)
+                 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![repo_name, limit], |row| {
+                Ok(SyncRun {
+                    id: row.get(0)?,
+                    repo_name: row.get(1)?,
+                    status: row.get(2)?,
+                    message: row.get(3)?,
+                    operator: row.get(4)?,
+                    started_at: row.get(5)?,
+                    finished_at: row.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
     }
 
     /// 等待所有在途同步结束（MCP 会话断开后：执行者进程等待 running 任务

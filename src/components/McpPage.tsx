@@ -46,6 +46,7 @@ export function McpPage({ token }: { token: string }) {
     { name: "stop_syncs", description: t("toolStopSyncs") },
     { name: "get_sync_status", description: t("toolGetSyncStatus") },
     { name: "list_logs", description: t("toolListLogs") },
+    { name: "list_sync_runs", description: t("toolListSyncRuns") },
     { name: "get_base_dir", description: t("toolGetBaseDir") },
     { name: "set_base_dir", description: t("toolSetBaseDir") },
   ];

@@ -320,7 +320,7 @@ export function SyncPage({ token }: { token: string }) {
     const statusText = (s: SyncStatus) => statusBadge[s]?.label ?? statusBadge.idle.label;
     const clamp = (s: string, n = 200) => (s.length > n ? `${s.slice(0, n)}…` : s);
     const lines = [
-      `${t("colStatus")}：${isUnconfigured(r) ? t("notConfigured") : statusText(r.lastStatus)} · ${t("colLastSynced")}：${relativeTime(r.lastSynced)}`,
+      `${t("colStatus")}：${isUnconfigured(r) ? t("statusUnconfigured") : statusText(r.lastStatus)} · ${t("colLastSynced")}：${relativeTime(r.lastSynced)}`,
       ...r.targets.map((tg) => {
         const base = `${tg.remote}：${statusText(tg.lastStatus)}`;
         return tg.lastMessage ? `${base} · ${clamp(tg.lastMessage)}` : base;
@@ -466,7 +466,7 @@ export function SyncPage({ token }: { token: string }) {
                     <TableCell>{remoteCell(repo)}</TableCell>
                     <TableCell>
                       {isUnconfigured(repo) ? (
-                        <Badge variant="secondary">{t("notConfigured")}</Badge>
+                        <Badge variant="secondary">{t("statusUnconfigured")}</Badge>
                       ) : (
                         <Badge
                           variant={badge.variant}

@@ -101,3 +101,4 @@ cd src-tauri && cargo test               # 后端单元测试
 3. 注意终端 GBK 与 UTF-8 编码问题，详见 [references/environment.md](./references/environment.md)。
 4. 跨平台要求：所有功能需在 Windows、macOS、Linux 上可用；路径处理使用跨平台 API（如 `std::path::Path`），禁止硬编码路径分隔符。
 5. 分支约定：日常开发在 `dev` 分支进行，功能稳定后合入 `main` 分支。
+6. 界面文案术语基准（本地仓库目录、源地址、备份远端、`API Key` 等）见 [features.md](./references/features.md)「文案与术语基准」；新增 i18n/FTL 键需中英文同步并随废弃功能清理旧键。

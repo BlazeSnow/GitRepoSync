@@ -209,7 +209,7 @@ pub(super) fn tools_call(
             let names = match (names_opt, days_opt) {
                 (Some(names), _) if !names.is_empty() => names,
                 (Some(_), None) => {
-                    return Err((-32602, tr(lang, "sync-ids-empty")));
+                    return Err((-32602, tr(lang, "sync-names-empty")));
                 }
                 (_, Some(days)) => sync::select_stale_names(state, days),
                 (None, None) => {

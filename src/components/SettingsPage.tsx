@@ -156,7 +156,7 @@ export function SettingsPage({ token, username }: { token: string; username: str
       <Card>
         <CardHeader>
           <CardTitle>{t("account")}</CardTitle>
-          <CardDescription>{t("currentUser", { user: username })}</CardDescription>
+          <CardDescription>{t("accountDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {/* 真实 form 语义 + autocomplete 标注：密码管理器借此识别「修改密码」场景

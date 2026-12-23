@@ -134,6 +134,21 @@ mod tests {
         assert_eq!(Lang::En.sep(), "; ");
     }
 
+    /// 中英文 Fluent 语言包键集合一致（避免英文界面回落中文或残留死键）
+    #[test]
+    fn ftl_locale_keys_match_between_languages() {
+        fn keys(src: &str) -> std::collections::BTreeSet<&str> {
+            src.lines()
+                .map(str::trim)
+                .filter(|l| !l.starts_with('#') && !l.is_empty())
+                .filter_map(|l| l.split_once('=').map(|(k, _)| k.trim()))
+                .collect()
+        }
+        let zh = keys(include_str!("../locales/zh-CN/main.ftl"));
+        let en = keys(include_str!("../locales/en-US/main.ftl"));
+        assert_eq!(zh, en, "zh-CN 与 en-US 的 FTL 键必须一致");
+    }
+
     /// 文案查询：分语言取值、参数替换、缺失键双语行为一致
     #[test]
     fn tr_lookups_params_and_fallback() {

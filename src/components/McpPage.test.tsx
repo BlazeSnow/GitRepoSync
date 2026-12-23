@@ -48,5 +48,5 @@ it("渲染 API Key、客户端配置示例与全部 9 个工具", async () => {
   for (const tool of ["add_repo", "update_repo", "remove_repo", "update_repos"]) {
     expect(screen.queryByText(tool), `工具 ${tool} 应已移除`).not.toBeInTheDocument();
   }
-  expect(screen.getByText(/停止同步：终止排队与运行中的同步任务/)).toBeInTheDocument();
+  expect(screen.getByText(/停止同步：终止排队中与运行中的同步任务/)).toBeInTheDocument();
 });

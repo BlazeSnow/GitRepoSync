@@ -92,7 +92,7 @@ it("渲染仓库表格：地址列含源与目标，未配置仓库有标记", a
   expect(screen.getByText(/backup: https:\/\/gitlab\.com\/u\/demo\.git/)).toBeInTheDocument();
   // 未配置（无源、无目标）仓库显示标记
   expect(screen.getByText("bare")).toBeInTheDocument();
-  expect(screen.getAllByText("未配置").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("未配置备份").length).toBeGreaterThan(0);
 });
 
 it("全部配置齐全时「开始同步」可用，点击后按范围发起同步", async () => {
@@ -142,7 +142,7 @@ it("无同步运行时仅显示「开始同步」，停止按钮不出现", asyn
   ]);
 
   render(<SyncPage token="tok" />);
-  expect(await screen.findByText("从未")).toBeInTheDocument();
+  expect(await screen.findByText("从未同步")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "开始同步" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "停止同步" })).not.toBeInTheDocument();
   // 只读化：不再提供「添加仓库」入口（发现即登记）
@@ -255,14 +255,14 @@ it("切页（卸载）后重进保持同步范围选择，表格与计数随之�
   // 第一次进入：选择「1 天内未同步」（选择写入 localStorage）
   const first = render(<SyncPage token="tok" />);
   fireEvent.click(await screen.findByRole("combobox"));
-  fireEvent.click(await screen.findByRole("option", { name: "1 天内未同步" }));
+  fireEvent.click(await screen.findByRole("option", { name: "最近 1 天未同步" }));
   await waitFor(() => expect(screen.queryByText("fresh")).not.toBeInTheDocument());
   first.unmount();
 
   // 第二次进入（模拟从日志页切回）：范围不重置为全部
   render(<SyncPage token="tok" />);
   await screen.findByRole("combobox");
-  expect(screen.getByRole("combobox")).toHaveTextContent("1 天内未同步");
+  expect(screen.getByRole("combobox")).toHaveTextContent("最近 1 天未同步");
   expect(screen.queryByText("fresh")).not.toBeInTheDocument();
   expect(screen.getByText("stale")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "开始同步（1 个）" })).toBeInTheDocument();
@@ -491,7 +491,7 @@ it("范围下拉选择 N 天后，表格仅显示符合范围的仓库且按钮�
   // jsdom 下 Radix trigger 的指针类型初始为 touch：click 即打开下拉（确定性路径）
   fireEvent.click(screen.getByRole("combobox"));
   // 选项选中：Radix 的 onClick 路径（指针类型非 mouse）直接触发选中
-  const option = await screen.findByRole("option", { name: "1 天内未同步" });
+  const option = await screen.findByRole("option", { name: "最近 1 天未同步" });
   fireEvent.click(option);
 
   // 表格只剩超期的 stale，按钮计数同步为 1
@@ -511,7 +511,7 @@ it("范围下拉选择「已配置」后，未配置仓库隐藏且选择持久�
   expect(await screen.findByText("ok")).toBeInTheDocument();
   expect(screen.getByText("none")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("combobox"));
-  fireEvent.click(await screen.findByRole("option", { name: "已配置" }));
+  fireEvent.click(await screen.findByRole("option", { name: "已配置备份" }));
   await waitFor(() => expect(screen.queryByText("none")).not.toBeInTheDocument());
   expect(screen.getByText("ok")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "开始同步（1 个）" })).toBeInTheDocument();

@@ -59,8 +59,7 @@ pub fn stop_sync(
 ) -> Result<(), String> {
     let username = require_session(&state, &token)?;
     let lang = gui_lang();
-    let (dequeued, flagged) =
-        stop_jobs(state.inner(), name.as_ref().map(std::slice::from_ref));
+    let (dequeued, flagged) = stop_jobs(state.inner(), name.as_ref().map(std::slice::from_ref));
     if !dequeued.is_empty() || !flagged.is_empty() {
         state.add_log(&tr(lang, "log-sync-stopped-cmd"), &username);
     }
@@ -268,8 +267,7 @@ pub fn spawn_client_loop(state: Arc<AppState>) {
             };
             for ev in &rows {
                 let prev = last.get(&ev.name);
-                if primed
-                    && prev != Some(&(ev.status.clone(), ev.message.clone(), ev.last_synced))
+                if primed && prev != Some(&(ev.status.clone(), ev.message.clone(), ev.last_synced))
                 {
                     state.emit(ev.clone());
                 }
@@ -501,7 +499,8 @@ mod tests {
     /// 未配置（缺源/缺目标）与物理目录已消失的仓库不参与
     #[test]
     fn select_stale_names_matches_range_semantics() {
-        let root = std::env::temp_dir().join(format!("grs-stale-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-stale-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let base = root.join("base");
         std::fs::create_dir_all(&base).unwrap();
@@ -512,13 +511,18 @@ mod tests {
             std::fs::write(d.join(".git/config"), config).unwrap();
         };
         let both = |origin: &str, backup: &str| {
-            format!("[remote \"origin\"]\n\turl = {origin}\n[remote \"backup\"]\n\turl = {backup}\n")
+            format!(
+                "[remote \"origin\"]\n\turl = {origin}\n[remote \"backup\"]\n\turl = {backup}\n"
+            )
         };
         mk("fresh", &both("https://src/f.git", "https://bak/f.git"));
         mk("stale", &both("https://src/s.git", "https://bak/s.git"));
         mk("never", &both("https://src/n.git", "https://bak/n.git"));
         mk("unconf", "[core]\n\tbare = false\n");
-        mk("notarget", "[remote \"origin\"]\n\turl = https://src/t.git\n");
+        mk(
+            "notarget",
+            "[remote \"origin\"]\n\turl = https://src/t.git\n",
+        );
 
         let state = AppState::open(root.join("app.db")).unwrap();
         state.set_setting("base_dir", &base.to_string_lossy());
@@ -638,7 +642,8 @@ mod tests {
     /// 同仓库同时至多一个排队/运行中任务：唯一部分索引跨进程原子去重
     #[test]
     fn duplicate_active_jobs_rejected_by_unique_index() {
-        let root = std::env::temp_dir().join(format!("grs-dupjob-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-dupjob-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::open(root.join("app.db")).unwrap();
         let conn = lock(&state.conn);
@@ -677,7 +682,8 @@ mod tests {
     fn failed_sync_logs_reason() {
         use crate::lang::tr;
 
-        let root = std::env::temp_dir().join(format!("grs-faillog-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-faillog-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let base = root.join("base");
         std::fs::create_dir_all(&base).unwrap();
@@ -724,7 +730,8 @@ mod tests {
     /// 真实 git 流水线，目标 bare 仓库推进到源 HEAD、状态成功、任务行清空
     #[test]
     fn daemon_executes_enqueued_sync_end_to_end() {
-        let root = std::env::temp_dir().join(format!("grs-daemon-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-daemon-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let source = root.join("src");
         let target = root.join("target.git");
@@ -751,10 +758,18 @@ mod tests {
         std::fs::create_dir_all(&base).unwrap();
         // 用户自行克隆到中转目录并添加备份远端（软件不代管远端与克隆）
         git(
-            &["clone", "-q", source.to_str().unwrap(), base.join("demo").to_str().unwrap()],
+            &[
+                "clone",
+                "-q",
+                source.to_str().unwrap(),
+                base.join("demo").to_str().unwrap(),
+            ],
             &root,
         );
-        git(&["remote", "add", "backup", target.to_str().unwrap()], &base.join("demo"));
+        git(
+            &["remote", "add", "backup", target.to_str().unwrap()],
+            &base.join("demo"),
+        );
         state.set_setting("base_dir", &base.to_string_lossy());
         assert!(state.try_become_daemon());
         let results = enqueue_syncs(&state, &["demo".to_string()], "test", crate::lang::Lang::Zh);
@@ -769,9 +784,11 @@ mod tests {
                     .query_row("SELECT COUNT(*) FROM sync_jobs", [], |r| r.get(0))
                     .unwrap_or(-1);
                 let status: String = conn
-                    .query_row("SELECT last_status FROM repo_state WHERE name = 'demo'", [], |r| {
-                        r.get(0)
-                    })
+                    .query_row(
+                        "SELECT last_status FROM repo_state WHERE name = 'demo'",
+                        [],
+                        |r| r.get(0),
+                    )
                     .unwrap_or_default();
                 (jobs, status)
             };
@@ -795,7 +812,11 @@ mod tests {
                 .unwrap();
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
-        assert_eq!(rev(&target, "refs/heads/main"), rev(&source, "HEAD"), "目标与源提交一致");
+        assert_eq!(
+            rev(&target, "refs/heads/main"),
+            rev(&source, "HEAD"),
+            "目标与源提交一致"
+        );
         // 停止标记未残留
         assert!(!state.stop_requested("demo"));
         drop(state);
@@ -845,7 +866,12 @@ mod tests {
             &root,
         );
         git(
-            &["remote", "add", "backup", repo_dir.join("b.git").to_str().unwrap()],
+            &[
+                "remote",
+                "add",
+                "backup",
+                repo_dir.join("b.git").to_str().unwrap(),
+            ],
             &base.join("busy"),
         );
         // r2 已配置（仅 config，无真实 git）：worker 忙于 busy 时排队
@@ -867,21 +893,33 @@ mod tests {
         #[cfg(not(windows))]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(hooks.join("pre-auto-gc"), std::fs::Permissions::from_mode(0o755))
-                .unwrap();
+            std::fs::set_permissions(
+                hooks.join("pre-auto-gc"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
         }
 
         state.set_setting("base_dir", &base.to_string_lossy());
         // 竞选执行者并投递：busy 运行（挂起）、r2 排队
         assert!(state.try_become_daemon());
-        let results = enqueue_syncs(&state, &["busy".to_string(), "r2".to_string()], "test", crate::lang::Lang::Zh);
+        let results = enqueue_syncs(
+            &state,
+            &["busy".to_string(), "r2".to_string()],
+            "test",
+            crate::lang::Lang::Zh,
+        );
         assert_eq!(
             results,
             vec![("busy".to_string(), true), ("r2".to_string(), true)]
         );
         // 重复投递被唯一索引拒绝
         let dup = enqueue_syncs(&state, &["busy".to_string()], "test", crate::lang::Lang::Zh);
-        assert_eq!(dup, vec![("busy".to_string(), false)], "运行中的仓库不应重复投递");
+        assert_eq!(
+            dup,
+            vec![("busy".to_string(), false)],
+            "运行中的仓库不应重复投递"
+        );
 
         // 等 busy 进入运行态后再等一个轮询周期，确保 git 已挂起
         let mut waited = 0;
@@ -927,7 +965,6 @@ mod tests {
             .unwrap_or(0)
         };
         assert!(logs >= 1, "停止应写操作日志");
-        drop(st);
         drop(app);
         drop(state);
         std::fs::remove_dir_all(&root).ok();
@@ -939,7 +976,8 @@ mod tests {
     fn stop_flag_from_another_process_still_stops() {
         use crate::state::AppState;
 
-        let root = std::env::temp_dir().join(format!("grs-stopflag-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-stopflag-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let source_repo = root.join("busy");
         std::fs::create_dir_all(&source_repo).unwrap();
@@ -971,7 +1009,12 @@ mod tests {
             &root,
         );
         git(
-            &["remote", "add", "backup", source_repo.join("b.git").to_str().unwrap()],
+            &[
+                "remote",
+                "add",
+                "backup",
+                source_repo.join("b.git").to_str().unwrap(),
+            ],
             &base.join("busy"),
         );
         // 源仓库装 pre-auto-gc hook：fetch 时源仓库的 upload-pack 触发
@@ -986,8 +1029,11 @@ mod tests {
         #[cfg(not(windows))]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(hooks.join("pre-auto-gc"), std::fs::Permissions::from_mode(0o755))
-                .unwrap();
+            std::fs::set_permissions(
+                hooks.join("pre-auto-gc"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
         }
 
         let state = Arc::new(AppState::open(root.join("app.db")).unwrap());
@@ -1012,8 +1058,11 @@ mod tests {
         // 另一进程的停止方式：直接写 sync_stop 表（无本进程内存态参与）
         {
             let conn = lock(&state.conn);
-            conn.execute("INSERT OR IGNORE INTO sync_stop (repo_name) VALUES ('busy')", [])
-                .unwrap();
+            conn.execute(
+                "INSERT OR IGNORE INTO sync_stop (repo_name) VALUES ('busy')",
+                [],
+            )
+            .unwrap();
         }
         let mut status = String::new();
         for _ in 0..200 {
@@ -1033,7 +1082,8 @@ mod tests {
     /// 与 running 状态，由接管者在竞选成功时复位
     #[test]
     fn daemon_takeover_resets_stale_state() {
-        let root = std::env::temp_dir().join(format!("grs-takeover-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-takeover-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let db = root.join("app.db");
         {
@@ -1051,7 +1101,8 @@ mod tests {
                     [],
                 )
                 .unwrap();
-                conn.execute("INSERT INTO sync_stop (repo_name) VALUES ('r1')", []).unwrap();
+                conn.execute("INSERT INTO sync_stop (repo_name) VALUES ('r1')", [])
+                    .unwrap();
             }
             // a 未竞选守护即释放（模拟上一任执行者崩溃后的残留）
         }
@@ -1070,9 +1121,11 @@ mod tests {
                 .query_row("SELECT COUNT(*) FROM sync_stop", [], |r| r.get(0))
                 .unwrap();
             let status: String = conn
-                .query_row("SELECT last_status FROM repo_state WHERE name = 'r1'", [], |r| {
-                    r.get(0)
-                })
+                .query_row(
+                    "SELECT last_status FROM repo_state WHERE name = 'r1'",
+                    [],
+                    |r| r.get(0),
+                )
                 .unwrap();
             (jobs, flags, status)
         };
@@ -1112,12 +1165,7 @@ mod tests {
         // 无效令牌拒绝
         assert!(start_sync(st.clone(), "bad".into(), vec!["r1".into()]).is_err());
         // 返回实际投递数：未配置的 r2 跳过
-        let n = start_sync(
-            st.clone(),
-            "tok".into(),
-            vec!["r1".into(), "r2".into()],
-        )
-        .unwrap();
+        let n = start_sync(st.clone(), "tok".into(), vec!["r1".into(), "r2".into()]).unwrap();
         assert_eq!(n, 1, "只有已配置的 r1 投递");
 
         // 轮询：任务被消费、拉取失败落为 failed
@@ -1129,9 +1177,11 @@ mod tests {
                     .query_row("SELECT COUNT(*) FROM sync_jobs", [], |r| r.get(0))
                     .unwrap_or(-1);
                 let status: String = conn
-                    .query_row("SELECT last_status FROM repo_state WHERE name = 'r1'", [], |r| {
-                        r.get(0)
-                    })
+                    .query_row(
+                        "SELECT last_status FROM repo_state WHERE name = 'r1'",
+                        [],
+                        |r| r.get(0),
+                    )
                     .unwrap_or_default();
                 (jobs, status)
             };
@@ -1144,7 +1194,6 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(100));
         }
-        drop(st);
         drop(app);
         drop(state);
         std::fs::remove_dir_all(&root).ok();

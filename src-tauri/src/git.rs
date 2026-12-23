@@ -34,11 +34,11 @@ const GIT_CONFIG_PREFIX: usize = 4;
 /// 目录存在且未收录才追加，原 PATH 条目按原顺序保留在前（系统 git 仍优先）。
 fn augmented_path() -> String {
     const EXTRA: &[&str] = &[
-        "/opt/homebrew/bin",              // Homebrew（Apple Silicon）
+        "/opt/homebrew/bin", // Homebrew（Apple Silicon）
         "/opt/homebrew/sbin",
-        "/usr/local/bin",                 // Homebrew（Intel）与常规用户安装
+        "/usr/local/bin", // Homebrew（Intel）与常规用户安装
         "/usr/local/sbin",
-        "/opt/local/bin",                 // MacPorts
+        "/opt/local/bin", // MacPorts
         "/opt/local/sbin",
         "/home/linuxbrew/.linuxbrew/bin", // Linuxbrew
         "/home/linuxbrew/.linuxbrew/sbin",
@@ -180,18 +180,22 @@ pub(crate) fn perform_git_sync(
         if state.stop_requested(repo_name) {
             return ("stopped".into(), tr(lang, "manually-stopped"));
         }
-        match run_git(state, repo_name, &step.args, step.cwd.as_deref(), step.timeout, lang) {
-            Err(e) => {
-                if state.stop_requested(repo_name) {
-                    return ("stopped".into(), tr(lang, "manually-stopped"));
-                }
-                if !step.fatal {
-                    warnings.push(tr_a(lang, step.warn_key, &[("err", &e)]));
-                    continue;
-                }
-                return ("failed".into(), e);
+        if let Err(e) = run_git(
+            state,
+            repo_name,
+            &step.args,
+            step.cwd.as_deref(),
+            step.timeout,
+            lang,
+        ) {
+            if state.stop_requested(repo_name) {
+                return ("stopped".into(), tr(lang, "manually-stopped"));
             }
-            Ok(_) => {}
+            if !step.fatal {
+                warnings.push(tr_a(lang, step.warn_key, &[("err", &e)]));
+                continue;
+            }
+            return ("failed".into(), e);
         }
         if !step.ok_msg.is_empty() {
             done.push(step.ok_msg.clone());
@@ -291,8 +295,7 @@ pub(crate) fn perform_git_sync(
             }
         }
 
-        let target_status;
-        match push_result {
+        let target_status = match push_result {
             Err(e) => {
                 if state.stop_requested(repo_name) {
                     reset_running_targets(state, repo_name);
@@ -309,13 +312,11 @@ pub(crate) fn perform_git_sync(
                     "push-target-failed",
                     &[("remote", remote), ("err", &message)],
                 ));
-                target_status = ("failed".to_string(), Some(message));
+                ("failed".to_string(), Some(message))
             }
-            Ok(_) => {
-                // 预上传失败但推送成功：目标行保留警告，状态仍为 success
-                target_status = ("success".to_string(), lfs_warn);
-            }
-        }
+            // 预上传失败但推送成功：目标行保留警告，状态仍为 success
+            Ok(_) => ("success".to_string(), lfs_warn),
+        };
         let conn = lock(&state.conn);
         // 目标状态行按（目录名, 远端名）写入：首次同步时行尚不存在，用 UPSERT 落库
         let _ = conn.execute(
@@ -330,7 +331,11 @@ pub(crate) fn perform_git_sync(
                 remote,
                 target_status.0,
                 target_status.1,
-                if target_status.0 == "success" { Some(now_ms()) } else { None },
+                if target_status.0 == "success" {
+                    Some(now_ms())
+                } else {
+                    None
+                },
             ],
         );
     }
@@ -576,7 +581,12 @@ mod tests {
         let targets = vec![("backup".to_string(), target.to_string_lossy().to_string())];
         let target_sha = || {
             let out = std::process::Command::new("git")
-                .args(["-C", target.to_str().unwrap(), "rev-parse", "refs/heads/main"])
+                .args([
+                    "-C",
+                    target.to_str().unwrap(),
+                    "rev-parse",
+                    "refs/heads/main",
+                ])
                 .env("GIT_TERMINAL_PROMPT", "0")
                 .output()
                 .unwrap();
@@ -585,8 +595,14 @@ mod tests {
         };
 
         // 第一次同步：克隆中转 → 推送分支与标签
-        let (status, message) =
-            perform_git_sync(&state, "demo", &source_url, &targets, &base, crate::lang::Lang::Zh);
+        let (status, message) = perform_git_sync(
+            &state,
+            "demo",
+            &source_url,
+            &targets,
+            &base,
+            crate::lang::Lang::Zh,
+        );
         assert_eq!(status, "success", "message: {message}");
         assert_eq!(target_sha(), rev_parse(&source, "HEAD"), "目标与源提交一致");
         let sha_after_first = target_sha();
@@ -595,11 +611,21 @@ mod tests {
         std::fs::write(source.join("a.txt"), "v2").unwrap();
         git(&["add", "."], &source);
         git(&["commit", "-q", "-m", "v2"], &source);
-        let (status2, message2) =
-            perform_git_sync(&state, "demo", &source_url, &targets, &base, crate::lang::Lang::Zh);
+        let (status2, message2) = perform_git_sync(
+            &state,
+            "demo",
+            &source_url,
+            &targets,
+            &base,
+            crate::lang::Lang::Zh,
+        );
         assert_eq!(status2, "success", "message: {message2}");
         assert_ne!(target_sha(), sha_after_first, "第二次同步应推进目标分支");
-        assert_eq!(target_sha(), rev_parse(&source, "HEAD"), "目标与源最新提交一致");
+        assert_eq!(
+            target_sha(),
+            rev_parse(&source, "HEAD"),
+            "目标与源最新提交一致"
+        );
 
         // 目标行状态与同步时间已记录
         {
@@ -631,8 +657,14 @@ mod tests {
             "backup".to_string(),
             root.join("target.git").to_string_lossy().to_string(),
         )];
-        let (status, message) =
-            perform_git_sync(&state, "demo", &source_url, &targets, &root, crate::lang::Lang::Zh);
+        let (status, message) = perform_git_sync(
+            &state,
+            "demo",
+            &source_url,
+            &targets,
+            &root,
+            crate::lang::Lang::Zh,
+        );
         assert_eq!(status, "failed");
         assert!(!message.is_empty(), "失败应带可读消息");
         drop(state);
@@ -645,7 +677,8 @@ mod tests {
     fn perform_git_sync_pushes_to_all_targets_independently() {
         use crate::state::AppState;
 
-        let root = std::env::temp_dir().join(format!("grs-multi-{}", uuid::Uuid::new_v4().simple()));
+        let root =
+            std::env::temp_dir().join(format!("grs-multi-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
         let base = root.join("base");
         let source = root.join("src");
@@ -679,12 +712,21 @@ mod tests {
             ("good".to_string(), good.to_string_lossy().to_string()),
         ];
 
-        let (status, message) =
-            perform_git_sync(&state, "demo", &source_url, &targets, &base, crate::lang::Lang::Zh);
+        let (status, message) = perform_git_sync(
+            &state,
+            "demo",
+            &source_url,
+            &targets,
+            &base,
+            crate::lang::Lang::Zh,
+        );
         assert_eq!(status, "failed", "任一目标失败整体为 failed: {message}");
         // 失败原因并入整体消息（按目标格式化），供表格悬停与操作日志记录
         assert!(message.contains("推送"), "消息应含推送步骤: {message}");
-        assert!(message.contains("bad"), "消息应含失败目标的按目标错误: {message}");
+        assert!(
+            message.contains("bad"),
+            "消息应含失败目标的按目标错误: {message}"
+        );
 
         let row = |remote: &str| {
             let conn = lock(&state.conn);

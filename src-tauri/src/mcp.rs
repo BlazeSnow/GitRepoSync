@@ -63,7 +63,10 @@ fn handle_line(
     let method = serde_json::from_str::<Value>(line)
         .ok()
         .and_then(|v| v.get("method").and_then(|m| m.as_str()).map(str::to_string));
-    if method.as_deref().is_some_and(|m| m.starts_with("notifications/")) {
+    if method
+        .as_deref()
+        .is_some_and(|m| m.starts_with("notifications/"))
+    {
         return handle_line_inner(state, authorized, session_lang, line);
     }
     let started = std::time::Instant::now();
@@ -80,8 +83,12 @@ fn handle_line(
         };
         eprintln!("[mcp] 请求处理 panic：{msg}");
         Some(
-            rpc_error(&Value::Null, -32603, &tr(*session_lang, "mcp-internal-error"))
-                .to_string(),
+            rpc_error(
+                &Value::Null,
+                -32603,
+                &tr(*session_lang, "mcp-internal-error"),
+            )
+            .to_string(),
         )
     });
     eprintln!(
@@ -155,7 +162,8 @@ fn handle_line_inner(
     Some(match result {
         Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }).to_string(),
         Err((code, msg)) => {
-            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }).to_string()
+            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
+                .to_string()
         }
     })
 }
@@ -174,10 +182,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("grs-mcp-test-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
-        (
-            Arc::new(AppState::open(root.join("app.db")).unwrap()),
-            root,
-        )
+        (Arc::new(AppState::open(root.join("app.db")).unwrap()), root)
     }
 
     /// 协议层：通知不应答、鉴权拦截、解析错误、initialize 版本与语言切换、未知方法、ping
@@ -246,8 +251,15 @@ mod tests {
         .unwrap();
         let v: serde_json::Value = serde_json::from_str(&resp).unwrap();
         let text = v["result"]["content"][0]["text"].as_str().unwrap();
-        assert_eq!(text, crate::help::help_text(), "MCP help 与 CLI --help 内容一致");
-        assert!(text.contains("MCP 工具（8 个）"), "帮助文本应反映当前工具清单");
+        assert_eq!(
+            text,
+            crate::help::help_text(),
+            "MCP help 与 CLI --help 内容一致"
+        );
+        assert!(
+            text.contains("MCP 工具（8 个）"),
+            "帮助文本应反映当前工具清单"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

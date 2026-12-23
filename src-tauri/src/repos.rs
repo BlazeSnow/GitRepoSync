@@ -102,9 +102,11 @@ mod tests {
         assert_eq!(repos.len(), 1, "扫描到基地址内的 git 仓库");
         assert_eq!(repos[0].name, "demo");
         assert_eq!(repos[0].source, "https://github.com/u/demo.git");
-        assert!(list_repos(st.clone(), "bad-token".into()).is_err(), "无效令牌应拒绝");
+        assert!(
+            list_repos(st.clone(), "bad-token".into()).is_err(),
+            "无效令牌应拒绝"
+        );
 
-        drop(st);
         drop(app);
         std::fs::remove_dir_all(&root).ok();
     }

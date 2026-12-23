@@ -73,9 +73,7 @@ pub fn get_mcp_config(state: State<'_, Arc<AppState>>, token: String) -> Result<
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
     Ok(McpConfig {
-        api_key: state
-            .get_setting("mcp_api_key")
-            .unwrap_or_default(),
+        api_key: state.get_setting("mcp_api_key").unwrap_or_default(),
         exe_path,
     })
 }
@@ -88,10 +86,7 @@ pub fn regenerate_mcp_api_key(
     let username = require_session(&state, &token)?;
     let key = format!("grs_{}", Uuid::new_v4().simple());
     state.set_setting("mcp_api_key", &key);
-    state.add_log(
-        &tr(gui_lang(), "log-mcp-key-regenerated"),
-        &username,
-    );
+    state.add_log(&tr(gui_lang(), "log-mcp-key-regenerated"), &username);
     Ok(key)
 }
 
@@ -161,7 +156,10 @@ mod tests {
         assert!(key1.api_key.starts_with("grs_"));
         let key2 = regenerate_mcp_api_key(st.clone(), "tok".into()).unwrap();
         assert_ne!(key1.api_key, key2, "重置后的 APIKEY 应不同");
-        assert_eq!(get_mcp_config(st.clone(), "tok".into()).unwrap().api_key, key2);
+        assert_eq!(
+            get_mcp_config(st.clone(), "tok".into()).unwrap().api_key,
+            key2
+        );
 
         // 操作日志：倒序返回且 limit 生效
         list_operation_logs(st.clone(), "tok".into(), Some(5)).unwrap();
@@ -169,7 +167,6 @@ mod tests {
         // 无效令牌拒绝
         assert!(get_base_dir(st.clone(), "bad".into()).is_err());
 
-        drop(st);
         drop(app);
         drop(state);
         std::fs::remove_dir_all(&root).ok();

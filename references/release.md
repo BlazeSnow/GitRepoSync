@@ -31,7 +31,7 @@
 
 - tag 推送后触发 [.github/workflows/release.yml](../.github/workflows/release.yml)，四平台矩阵（Windows x64、macOS Apple Silicon / Intel、Linux x64）打包并发布至 GitHub Releases
 - `vX.Y.Z-beta.N` 形式的 tag 自动标记为 Prerelease（beta 版本）
-- 工作流在打包前运行 `ci/check-version.sh` 校验版本一致性；PR 合入 `main` 时由 [.github/workflows/check.yml](../.github/workflows/check.yml) 做同样校验
+- 工作流在打包前运行 `ci/check-version.sh` 校验版本一致性；PR 合入 `main` 时由 [.github/workflows/check.yml](../.github/workflows/check.yml) 执行质量门禁：版本一致性、前端测试与构建、三平台（Ubuntu / Windows / macOS）Rust 格式检查、`clippy -D warnings` 与 `cargo test`
 - 本地发布前可手动校验：`bash ci/check-version.sh <版本号>`（如 `1.0.0-beta.1`）
 
 ## 3. 本地构建

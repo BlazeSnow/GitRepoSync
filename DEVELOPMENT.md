@@ -50,15 +50,24 @@ pnpm tauri build        # 构建发布版安装包
 
 ```bash
 pnpm test                                # 前端单元测试（vitest）
+pnpm build                               # 前端类型检查（tsc）与构建
+cd src-tauri && cargo fmt --all -- --check  # Rust 格式检查
+cd src-tauri && cargo clippy --all-targets -- -D warnings  # Rust 静态检查（零警告）
 cd src-tauri && cargo test               # 后端单元测试
 ```
+
+**PR 质量门禁**：合入 `main` 的 PR 由 [.github/workflows/check.yml](./.github/workflows/check.yml) 执行四道检查，全部通过才可合入：
+
+1. `version-consistency`：版本文件与 `package.json` 一致性校验（`ci/check-version.sh`）
+2. `frontend`：`pnpm test` 与 `pnpm build`（ubuntu）
+3. `backend`：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`，矩阵覆盖 `ubuntu-22.04` / `windows-latest` / `macos-latest` 三个平台（后端编译依赖 `dist/`，CI 中先执行 `pnpm build`）
 
 环境搭建与更多命令见 [references/environment.md](./references/environment.md)。
 
 ## 5. 项目结构
 
 ```
-├── .github/workflows/   # CI：release.yml（打 tag 发布）+ check.yml（PR 版本校验）
+├── .github/workflows/   # CI：release.yml（打 tag 发布）+ check.yml（PR 质量门禁）
 ├── ci/                  # CI 辅助脚本（版本一致性校验、Linux 依赖）
 ├── AGENTS.md            # 开发/Agent 约定（禁止修改）
 ├── CHANGELOG.md         # 变更记录（每完成一项功能后更新）

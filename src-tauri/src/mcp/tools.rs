@@ -153,9 +153,7 @@ pub(super) fn tools_call(
             let base_dir = state
                 .get_setting("base_dir")
                 .unwrap_or_else(crate::state::default_base_dir);
-            let Some(scanned) =
-                scan::scan_one(std::path::Path::new(&base_dir), &repo_name)
-            else {
+            let Some(scanned) = scan::scan_one(std::path::Path::new(&base_dir), &repo_name) else {
                 return Err((-32602, tr(lang, "repo-not-found")));
             };
             if scanned.source.is_empty() {
@@ -164,7 +162,8 @@ pub(super) fn tools_call(
             if scanned.targets.is_empty() {
                 return Err((-32602, tr(lang, "sync-no-targets")));
             }
-            let results = sync::enqueue_syncs(state, std::slice::from_ref(&repo_name), OPERATOR, lang);
+            let results =
+                sync::enqueue_syncs(state, std::slice::from_ref(&repo_name), OPERATOR, lang);
             let started = results.first().map(|(_, s)| *s).unwrap_or(false);
             state.add_log(&tr(lang, "log-mcp-sync"), OPERATOR);
             Ok(json!({ "started": started }))
@@ -172,10 +171,8 @@ pub(super) fn tools_call(
         "sync_repos" => {
             // 选择器二选一：names 显式列表优先；否则 days 范围（0=全部，N=最近 N 天未同步，
             // 与界面范围下拉语义一致）。两者皆缺拒绝，避免误触发全量同步
-            let names_opt: Option<Vec<String>> = args
-                .get("names")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
+            let names_opt: Option<Vec<String>> =
+                args.get("names").and_then(|v| v.as_array()).map(|arr| {
                     arr.iter()
                         .filter_map(|x| x.as_str().map(str::to_string))
                         .collect()
@@ -214,10 +211,8 @@ pub(super) fn tools_call(
             }))
         }
         "stop_syncs" => {
-            let names_opt: Option<Vec<String>> = args
-                .get("names")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
+            let names_opt: Option<Vec<String>> =
+                args.get("names").and_then(|v| v.as_array()).map(|arr| {
                     arr.iter()
                         .filter_map(|x| x.as_str().map(str::to_string))
                         .collect()
@@ -252,12 +247,7 @@ pub(super) fn tools_call(
             );
             Ok(json!({ "base_dir": base_dir }))
         }
-        _ => {
-            return Err((
-                -32602,
-                tr_a(lang, "mcp-unknown-tool", &[("tool", name)]),
-            ))
-        }
+        _ => return Err((-32602, tr_a(lang, "mcp-unknown-tool", &[("tool", name)]))),
     };
 
     match result {
@@ -280,13 +270,9 @@ mod tests {
     use uuid::Uuid;
 
     fn open_state() -> (Arc<AppState>, std::path::PathBuf) {
-        let root =
-            std::env::temp_dir().join(format!("grs-mcp-test-{}", Uuid::new_v4().simple()));
+        let root = std::env::temp_dir().join(format!("grs-mcp-test-{}", Uuid::new_v4().simple()));
         std::fs::create_dir_all(&root).unwrap();
-        (
-            Arc::new(AppState::open(root.join("app.db")).unwrap()),
-            root,
-        )
+        (Arc::new(AppState::open(root.join("app.db")).unwrap()), root)
     }
 
     fn call(state: &Arc<AppState>, tool: &str, args: Value) -> Result<Value, (i64, String)> {
@@ -322,7 +308,11 @@ mod tests {
         let arr = logs.as_array().unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["operator"], json!("mcp"));
-        assert_eq!(arr[0]["action"], json!("添加仓库「l2」"), "倒序：最新操作在前");
+        assert_eq!(
+            arr[0]["action"],
+            json!("添加仓库「l2」"),
+            "倒序：最新操作在前"
+        );
         let all = call(&state, "list_logs", json!({})).unwrap();
         assert!(all.as_array().unwrap().len() >= 2);
         // limit 钳制到 [1, 1000]，非法值不报错
@@ -383,7 +373,11 @@ mod tests {
         );
         // 无源地址：仓库目录存在但 config 里没有 origin
         std::fs::create_dir_all(base.join("nosource/.git")).unwrap();
-        std::fs::write(base.join("nosource/.git/config"), "[core]\n\tbare = false\n").unwrap();
+        std::fs::write(
+            base.join("nosource/.git/config"),
+            "[core]\n\tbare = false\n",
+        )
+        .unwrap();
         assert!(
             call(&state, "sync_repo", json!({ "name": "nosource" })).is_err(),
             "无源地址"
@@ -442,7 +436,12 @@ mod tests {
         // 用户自行克隆到中转目录并添加备份远端
         std::fs::create_dir_all(&base).unwrap();
         git(
-            &["clone", "-q", source.to_str().unwrap(), base.join("demo").to_str().unwrap()],
+            &[
+                "clone",
+                "-q",
+                source.to_str().unwrap(),
+                base.join("demo").to_str().unwrap(),
+            ],
             &root,
         );
         git(
@@ -462,9 +461,11 @@ mod tests {
                     .query_row("SELECT COUNT(*) FROM sync_jobs", [], |r| r.get(0))
                     .unwrap_or(-1);
                 let status: String = conn
-                    .query_row("SELECT last_status FROM repo_state WHERE name = 'demo'", [], |r| {
-                        r.get(0)
-                    })
+                    .query_row(
+                        "SELECT last_status FROM repo_state WHERE name = 'demo'",
+                        [],
+                        |r| r.get(0),
+                    )
                     .unwrap_or_default();
                 (jobs, status)
             };
@@ -498,7 +499,10 @@ mod tests {
             )
             .unwrap()
         };
-        assert!(rows >= 2, "触发与同步结果应以 mcp 为操作人入库: rows={rows}");
+        assert!(
+            rows >= 2,
+            "触发与同步结果应以 mcp 为操作人入库: rows={rows}"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 

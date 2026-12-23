@@ -14,3 +14,83 @@ jobs:
       - name: Check version consistency
         shell: bash
         run: bash ci/check-version.sh "$(node -p "require('./package.json').version")"
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 前端单元测试
+        run: pnpm test
+
+      - name: 前端类型检查与构建
+        run: pnpm build
+
+  backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ["ubuntu-22.04", "windows-latest", "macos-latest"]
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: 安装 Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust 缓存
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 安装 Linux 系统依赖
+        if: matrix.platform == 'ubuntu-22.04'
+        run: bash ci/linux-deps.sh
+
+      # tauri::generate_context! 编译期要求 frontendDist（../dist）存在
+      - name: 构建前端产物
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Rust 格式检查
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Clippy 静态检查
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 后端单元测试
+        working-directory: src-tauri
+        run: cargo test

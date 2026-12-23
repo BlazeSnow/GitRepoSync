@@ -69,7 +69,13 @@ mod tests {
         }
         assert!(t.contains("MCP 工具（8 个）"));
         // 已移除的工具不应再出现在帮助里
-        for gone in ["add_repo", "update_repo", "remove_repo", "update_repos", "discover_repos"] {
+        for gone in [
+            "add_repo",
+            "update_repo",
+            "remove_repo",
+            "update_repos",
+            "discover_repos",
+        ] {
             assert!(!t.contains(gone), "已移除的 {gone} 不应出现在帮助文本");
         }
     }

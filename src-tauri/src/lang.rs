@@ -73,9 +73,7 @@ static GUI_LANG: RwLock<Option<Lang>> = RwLock::new(None);
 
 /// GUI 模式当前语言（前端 set_lang 设置）
 pub fn gui_lang() -> Lang {
-    let guard = GUI_LANG
-        .read()
-        .unwrap_or_else(|p| p.into_inner());
+    let guard = GUI_LANG.read().unwrap_or_else(|p| p.into_inner());
     guard.unwrap_or_else(Lang::from_env)
 }
 
@@ -97,7 +95,7 @@ pub fn set_lang(lang: String) -> Result<(), String> {
 
 /// 按语言查静态文案；缺失键回落 zh-CN
 pub fn tr(lang: Lang, key: &str) -> String {
-    crate::LOCALES.lookup(&lang.id(), key)
+    crate::LOCALES.lookup(lang.id(), key)
 }
 
 /// 按语言查带参文案（字符串参数）
@@ -107,7 +105,7 @@ pub fn tr_a(lang: Lang, key: &str, args: &[(&str, &str)]) -> String {
         .iter()
         .map(|(k, v)| (Cow::Owned(k.to_string()), FluentValue::from(v.to_string())))
         .collect();
-    crate::LOCALES.lookup_with_args(&lang.id(), key, &args)
+    crate::LOCALES.lookup_with_args(lang.id(), key, &args)
 }
 
 #[cfg(test)]
@@ -120,7 +118,11 @@ mod tests {
         assert_eq!(Lang::parse_tag(Some("zh-CN")), Some(Lang::Zh));
         assert_eq!(Lang::parse_tag(Some("zh")), Some(Lang::Zh));
         assert_eq!(Lang::parse_tag(Some("en-US")), Some(Lang::En));
-        assert_eq!(Lang::parse_tag(Some(" fr ")), Some(Lang::En), "非 zh 一律视为英文");
+        assert_eq!(
+            Lang::parse_tag(Some(" fr ")),
+            Some(Lang::En),
+            "非 zh 一律视为英文"
+        );
         assert_eq!(Lang::parse_tag(Some("")), None);
         assert_eq!(Lang::parse_tag(Some("   ")), None);
         assert_eq!(Lang::parse_tag(None), None);

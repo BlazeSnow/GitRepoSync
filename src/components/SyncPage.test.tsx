@@ -92,7 +92,9 @@ it("渲染仓库表格：地址列含源与目标，未配置仓库有标记", a
   expect(screen.getByText(/backup: https:\/\/gitlab\.com\/u\/demo\.git/)).toBeInTheDocument();
   // 未配置（无源、无目标）仓库显示标记
   expect(screen.getByText("bare")).toBeInTheDocument();
-  expect(screen.getAllByText("未配置备份").length).toBeGreaterThan(0);
+  const badges = screen.getAllByText("未配置");
+  expect(badges.length).toBeGreaterThan(0);
+  expect(badges.some((el) => el.closest(".whitespace-nowrap"))).toBe(true);
 });
 
 it("全部配置齐全时「开始同步」可用，点击后按范围发起同步", async () => {

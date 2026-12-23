@@ -466,7 +466,7 @@ export function SyncPage({ token }: { token: string }) {
                     <TableCell>{remoteCell(repo)}</TableCell>
                     <TableCell>
                       {isUnconfigured(repo) ? (
-                        <Badge variant="secondary">{t("statusUnconfigured")}</Badge>
+                        <Badge variant="secondary">{t("notConfigured")}</Badge>
                       ) : (
                         <Badge
                           variant={badge.variant}
